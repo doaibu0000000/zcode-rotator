@@ -200,9 +200,9 @@ pub(super) fn wire_domain_callbacks(
                     }
                 });
                 let msg = if ok_cnt == total {
-                    format!("Semua {} domain sudah memiliki MX aktif.", total)
+                    format!("Semua {} domain sudah siap dipakai.", total)
                 } else {
-                    format!("{}/{} domain siap MX ({} belum ada MX).", ok_cnt, total, total - ok_cnt)
+                    format!("{}/{} domain siap dipakai ({} belum terhubung).", ok_cnt, total, total - ok_cnt)
                 };
                 show_toast(w, st, rt2, msg, if ok_cnt == total { 1 } else { 2 });
             });
@@ -218,14 +218,14 @@ pub(super) fn wire_domain_callbacks(
                 Ok(()) => {
                     if let Some(app) = weak.upgrade() {
                         apply_domains_to_ui(&app);
-                        app.set_imap_status_text(SharedString::from("Pengaturan IMAP tersimpan (terenkripsi)."));
+                        app.set_imap_status_text(SharedString::from("Pengaturan Gmail / email tersimpan."));
                         app.set_imap_status_kind(1);
                     }
                     show_toast(
                         weak.clone(),
                         state.clone(),
                         rt.clone(),
-                        String::from("Pengaturan Inbox IMAP berhasil disimpan."),
+                        String::from("Pengaturan email berhasil disimpan."),
                         1,
                     );
                 }
@@ -254,7 +254,7 @@ pub(super) fn wire_domain_callbacks(
             };
             if let Some(app) = weak.upgrade() {
                 app.set_imap_testing(true);
-                app.set_imap_status_text(SharedString::from("Menghubungi server IMAP..."));
+                app.set_imap_status_text(SharedString::from("Mengecek koneksi email..."));
                 app.set_imap_status_kind(0);
             }
             let w = weak.clone();
@@ -309,7 +309,7 @@ pub(super) fn wire_domain_callbacks(
                 weak.clone(),
                 state.clone(),
                 rt.clone(),
-                String::from("Buat Custom Token dengan izin: Workers Scripts/KV (Edit), Account Settings (Read), Zone/DNS/Email Routing Rules (Edit)."),
+                String::from("Buat Custom Token di Cloudflare, beri izin Workers Scripts, Workers KV, Account Settings (Read), Zone, DNS, dan Email Routing Rules."),
                 0,
             );
         });
@@ -323,7 +323,7 @@ pub(super) fn wire_domain_callbacks(
             if token_s.is_empty() {
                 if let Some(app) = weak.upgrade() {
                     app.set_cf_status_text(SharedString::from(
-                        "Tempel Cloudflare API Token dulu (klik Buat Token di kanan atas).",
+                        "Tempel kunci Cloudflare dulu — klik Ambil Kunci di kanan atas.",
                     ));
                     app.set_cf_status_kind(2);
                 }
@@ -332,7 +332,7 @@ pub(super) fn wire_domain_callbacks(
             if let Some(app) = weak.upgrade() {
                 app.set_cf_busy(true);
                 app.set_cf_status_text(SharedString::from(
-                    "Menghubungkan Cloudflare API, deploy Worker terbaru & mengatur semua domain...",
+                    "Menghubungkan Cloudflare & mengaktifkan semua domain Anda...",
                 ));
                 app.set_cf_status_kind(0);
             }
@@ -402,12 +402,12 @@ pub(super) fn wire_domain_callbacks(
                         apply_domains_to_ui(&app);
                         if clean.is_empty() {
                             app.set_worker_status_text(SharedString::from(
-                                "URL Server Tmail dikosongkan (beralih ke IMAP / tmailgo).",
+                                "Alamat server dikosongkan.",
                             ));
                             app.set_worker_status_kind(2);
                         } else {
                             app.set_worker_status_text(SharedString::from(
-                                "Server Tmail Worker tersimpan (API key terenkripsi).",
+                                "Pengaturan koneksi tersimpan.",
                             ));
                             app.set_worker_status_kind(1);
                         }
@@ -416,7 +416,7 @@ pub(super) fn wire_domain_callbacks(
                         weak.clone(),
                         state.clone(),
                         rt.clone(),
-                        String::from("Pengaturan Server Tmail berhasil disimpan."),
+                        String::from("Pengaturan koneksi berhasil disimpan."),
                         1,
                     );
                 }
@@ -441,7 +441,7 @@ pub(super) fn wire_domain_callbacks(
                 app.set_worker_url(SharedString::from(&url_s));
                 app.set_worker_testing(true);
                 app.set_worker_status_text(SharedString::from(
-                    "Menghubungi Cloudflare Tmail Worker & sinkronisasi domain...",
+                    "Mengecek koneksi penerima email...",
                 ));
                 app.set_worker_status_kind(0);
             }
@@ -589,10 +589,10 @@ pub(super) fn wire_domain_callbacks(
                                     "IMAP"
                                 }));
                                 apply_mailboxes_to_ui(&app);
-                                apply_inbox_messages_to_ui(&app, &[], "Inbox siap — klik Cek Inbox saat kode dikirim");
+                                apply_inbox_messages_to_ui(&app, &[], "Siap — klik Cek Pesan saat kode dikirim");
                             }
                         });
-                        show_toast(w, st, rt2, format!("Email sementara dibuat: {}", em), 1);
+                        show_toast(w, st, rt2, format!("Email baru siap: {}", em), 1);
                     }
                     Err(err_msg) => {
                         let w_ui = w.clone();
@@ -638,10 +638,10 @@ pub(super) fn wire_domain_callbacks(
                                     "IMAP"
                                 }));
                                 apply_mailboxes_to_ui(&app);
-                                apply_inbox_messages_to_ui(&app, &[], "Inbox siap — klik Cek Inbox");
+                                apply_inbox_messages_to_ui(&app, &[], "Siap — klik Cek Pesan");
                             }
                         });
-                        show_toast(w, st, rt2, format!("Email acak siap: {}", em), 1);
+                        show_toast(w, st, rt2, format!("Email baru siap: {}", em), 1);
                     }
                     Err(err_msg) => {
                         let w_ui = w.clone();
@@ -672,7 +672,7 @@ pub(super) fn wire_domain_callbacks(
                         "IMAP"
                     }));
                     app.set_inbox_loading(true);
-                    app.set_inbox_status_text(SharedString::from("Memeriksa inbox..."));
+                    app.set_inbox_status_text(SharedString::from("Mengecek pesan masuk..."));
                 }
                 let w = weak.clone();
                 let st = state.clone();
@@ -756,7 +756,7 @@ pub(super) fn wire_domain_callbacks(
             );
             if let Some(app) = weak.upgrade() {
                 app.set_inbox_loading(true);
-                app.set_inbox_status_text(SharedString::from("Memeriksa inbox..."));
+                app.set_inbox_status_text(SharedString::from("Mengecek pesan masuk..."));
             }
             let w = weak.clone();
             let st = state.clone();
