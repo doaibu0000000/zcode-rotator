@@ -32,7 +32,7 @@ fn apply_domain_detail_to_ui(app: &AppWindow, info: &custom_mail::dns::DomainCon
     apply_domains_to_ui(app);
 }
 
-fn open_domain_detail_and_inspect(
+pub(super) fn open_domain_detail_and_inspect(
     weak: &Weak<AppWindow>,
     rt: &tokio::runtime::Handle,
     domain: String,
@@ -392,7 +392,7 @@ pub(super) fn wire_domain_callbacks(
                         } else if !res.name_servers.is_empty() {
                             (
                                 format!(
-                                    "{} terdaftar di Cloudflare! Salin 2 Nameserver di bawah ke Rumahweb lalu klik Cek Status.",
+                                    "{} terdaftar di Cloudflare. Salin 2 Nameserver di bawah ke penyedia domain lalu klik Cek Status.",
                                     d
                                 ),
                                 2,
@@ -421,7 +421,7 @@ pub(super) fn wire_domain_callbacks(
                 weak.clone(),
                 state.clone(),
                 rt.clone(),
-                String::from("Buat Custom Token di Cloudflare, beri izin Workers Scripts, Workers KV, Account Settings (Read), Zone, DNS, dan Email Routing Rules."),
+                String::from("Buat Custom Token di Cloudflare dengan izin: Account Settings (Read), Workers Scripts (Edit), Workers KV (Edit), Zone (Edit), Zone Settings (Edit), DNS (Edit), dan Email Routing Rules (Edit)."),
                 0,
             );
         });
