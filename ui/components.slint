@@ -262,6 +262,8 @@ export component Icon {
             "M 9 9 L 19 9 C 20.1 9 21 9.9 21 11 L 21 19 C 21 20.1 20.1 21 19 21 L 11 21 C 9.9 21 9 20.1 9 19 L 9 11 C 9 9.9 9.9 9 11 9 Z M 5 15 L 4 15 C 3.4 15 3 14.6 3 14 L 3 5 C 3 3.9 3.9 3 5 3 L 14 3 C 14.6 3 15 3.4 15 4 L 15 5" :
         root.name == "chevron-down" ?
             "M 6 9 L 12 15 L 18 9" :
+        root.name == "arrow-left" ?
+            "M 19 12 L 5 12 M 11 6 L 5 12 L 11 18" :
             "M 9 18 L 15 12 L 9 6";
     }
 }
@@ -320,7 +322,7 @@ export component Badge inherits Rectangle {
     }
 }
 
-/// Tombol Aksi (primary, secondary, success, danger, danger-soft, accent-soft, ghost)
+/// Tombol Aksi (primary, secondary, success, success-soft, danger, danger-soft, accent-soft, ghost)
 export component ActionButton inherits Rectangle {
     in property <string> text: "";
     in property <string> icon: "";
@@ -342,6 +344,8 @@ export component ActionButton inherits Rectangle {
             (root.pressed ? Theme.accent-press : root.hovered ? Theme.accent-hover : Theme.accent) :
         root.variant == "success" ?
             (root.pressed ? #17A86A : root.hovered ? Theme.emerald-hover : Theme.emerald) :
+        root.variant == "success-soft" ?
+            (root.pressed ? #20C9823D : root.hovered ? #20C9822E : Theme.emerald-soft) :
         root.variant == "danger" ?
             (root.pressed ? #C93C39 : root.hovered ? Theme.rose-hover : Theme.rose) :
         root.variant == "danger-soft" ?
@@ -356,12 +360,14 @@ export component ActionButton inherits Rectangle {
 
     border-width: root.variant == "primary" || root.variant == "success" || root.variant == "danger" || root.variant == "ghost" || root.variant == "ghost-danger" ? 0px : 1px;
     border-color: root.variant == "danger-soft" ? Theme.rose-border :
+        root.variant == "success-soft" ? (root.hovered ? #34DA9385 : #20C98268) :
         root.variant == "accent-soft" ? (root.hovered ? #1EDCE890 : #00C1CD70) :
         (root.hovered ? Theme.border-strong : Theme.border-default);
 
     property <color> fg: root.variant == "primary" || root.variant == "success" ?
             Theme.text-on-accent :
         root.variant == "danger" ? #FFFFFF :
+        root.variant == "success-soft" ? (root.hovered ? #42E8A2 : #2AD48C) :
         root.variant == "danger-soft" ? Theme.rose :
         root.variant == "ghost-danger" ? (root.hovered || root.pressed ? Theme.rose : Theme.text-muted) :
         root.variant == "accent-soft" ? (root.hovered ? #52EBF4 : #2CE0EB) :
