@@ -99,6 +99,17 @@ export component AppWindow inherits Window {
     in property <[BlockedDomainItem]> blocked-domains;
     in property <bool> domain-mx-checking: false;
     in property <string> domain-connecting: "";
+    in-out property <bool> domain-detail-open: false;
+    in property <bool> domain-detail-loading: false;
+    in property <string> domain-detail-name: "";
+    in property <bool> domain-detail-ready: false;
+    in property <string> domain-detail-ns1: "";
+    in property <string> domain-detail-ns2: "";
+    in property <string> domain-detail-mx: "";
+    in property <string> domain-detail-current-ns: "";
+    in property <string> domain-detail-ref-domain: "";
+    in property <string> domain-detail-ref-ns1: "";
+    in property <string> domain-detail-ref-ns2: "";
     in-out property <string> cf-api-token: "";
     in property <bool> cf-configured: false;
     in property <bool> cf-busy: false;
@@ -207,6 +218,8 @@ export component AppWindow inherits Window {
     callback domain-set-mode(int);
     callback domain-check-mx();
     callback domain-connect(string);
+    callback domain-detail-recheck(string);
+    callback domain-detail-auto-connect(string);
     callback domain-cf-open-token-page();
     callback domain-cf-auto-setup(string);
     callback domain-save-worker(string, string);
@@ -797,6 +810,17 @@ export component AppWindow inherits Window {
         blocked-domains: root.blocked-domains;
         domain-mx-checking: root.domain-mx-checking;
         domain-connecting: root.domain-connecting;
+        domain-detail-open <=> root.domain-detail-open;
+        domain-detail-loading: root.domain-detail-loading;
+        domain-detail-name: root.domain-detail-name;
+        domain-detail-ready: root.domain-detail-ready;
+        domain-detail-ns1: root.domain-detail-ns1;
+        domain-detail-ns2: root.domain-detail-ns2;
+        domain-detail-mx: root.domain-detail-mx;
+        domain-detail-current-ns: root.domain-detail-current-ns;
+        domain-detail-ref-domain: root.domain-detail-ref-domain;
+        domain-detail-ref-ns1: root.domain-detail-ref-ns1;
+        domain-detail-ref-ns2: root.domain-detail-ref-ns2;
         cf-api-token <=> root.cf-api-token;
         cf-configured: root.cf-configured;
         cf-busy: root.cf-busy;
@@ -816,6 +840,8 @@ export component AppWindow inherits Window {
         domain-set-mode(m) => { root.domain-set-mode(m); }
         domain-check-mx => { root.domain-check-mx(); }
         domain-connect(d) => { root.domain-connect(d); }
+        domain-detail-recheck(d) => { root.domain-detail-recheck(d); }
+        domain-detail-auto-connect(d) => { root.domain-detail-auto-connect(d); }
         domain-cf-open-token-page => { root.domain-cf-open-token-page(); }
         domain-cf-auto-setup(tok) => { root.domain-cf-auto-setup(tok); }
         domain-save-worker(u, k) => { root.domain-save-worker(u, k); }
