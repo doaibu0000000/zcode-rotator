@@ -26,6 +26,7 @@ const LAST_NAMES = [
 ];
 
 const MAX_MESSAGES_PER_BOX = 100;
+const WORKER_VERSION = 3;
 
 function corsHeaders() {
   return {
@@ -340,6 +341,60 @@ function stripHtmlPreview(html) {
     .trim();
 }
 
+function decodeHtmlEntitiesBasic(input) {
+  return String(input || "")
+    .replace(/&amp;|&#0*38;|&#x0*26;/gi, "&")
+    .replace(/&quot;|&#0*34;/gi, "\"")
+    .replace(/&apos;|&#0*39;/gi, "'")
+    .replace(/&lt;|&#0*60;/gi, "<")
+    .replace(/&gt;|&#0*62;/gi, ">")
+    .replace(/&nbsp;|&#0*160;/gi, " ")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "");
+}
+
+function extractZaiVerifyLink(bodyText, bodyHtml, rawText) {
+  const sources = [bodyText, bodyHtml, rawText];
+  const re = /https:\/\/chat\.z\.ai\/auth\/verify[^\s"'<>\\)]+/gi;
+  for (const src of sources) {
+    if (!src) continue;
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const cleaned = decodeHtmlEntitiesBasic(m[0]).replace(/[.,;\])]+$/, "");
+      if (cleaned.toLowerCase().includes("token=")) {
+        return cleaned;
+      }
+    }
+  }
+  return "";
+}
+
+function extractOtpQuick(subject, bodyText, bodyHtml) {
+  const visible = `${subject || ""}\n${bodyText || ""}\n${stripHtmlPreview(bodyHtml)}`;
+  const kw = /(?:verification|verify|verifikasi|otp|code|kode|passcode|pin)[^\d]{0,36}\b(\d{6})\b/i.exec(visible);
+  if (kw && kw[1]) return kw[1];
+  const rev = /\b(\d{6})\b[^\n]{0,36}(?:verification|verify|verifikasi|otp|code|kode)/i.exec(visible);
+  if (rev && rev[1]) return rev[1];
+  return "";
+}
+
+function fitKvMetadata(summary) {
+  const enc = new TextEncoder();
+  const s = { ...summary };
+  const byteLen = (obj) => enc.encode(JSON.stringify(obj)).length;
+  if (byteLen(s) <= 980) return s;
+  s.preview = "";
+  if (byteLen(s) <= 980) return s;
+  s.sender_name = "";
+  s.subject = String(s.subject || "").slice(0, 60);
+  if (byteLen(s) <= 980) return s;
+  s.subject = "";
+  s.sender = String(s.sender || "").slice(0, 60);
+  if (byteLen(s) <= 980) return s;
+  delete s.zai_verify_link;
+  return s;
+}
+
 async function readStreamText(stream, maxBytes = 512 * 1024) {
   const reader = stream.getReader();
   const chunks = [];
@@ -411,9 +466,177 @@ async function authorizeMailboxRead(request, env, recipient) {
   return { ok: false, freshToken: "" };
 }
 
+function extractTokenFromLink(link) {
+  const m = /[?&]token=([^&#\s]+)/i.exec(String(link || ""));
+  return m && m[1] ? decodeURIComponent(m[1]).trim() : "";
+}
+
+// ---------------------------------------------------------------------------
+// Durable Object SQLite (Cloudflare Free Plan) — Konsistensi kuat & push instan (<100ms)
+// Menghilangkan delay propagasi global Workers KV (15-60 dtk) sepenuhnya!
+// ---------------------------------------------------------------------------
+export class InboxDO {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.sql = state?.storage?.sql || null;
+    this.waiters = [];
+    this.mem = [];
+    if (this.sql) {
+      try {
+        this.sql.exec(
+          "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, received_at TEXT NOT NULL, summary TEXT NOT NULL, payload TEXT NOT NULL)"
+        );
+      } catch {
+        this.sql = null;
+      }
+    }
+  }
+
+  listSummaries() {
+    if (this.sql) {
+      try {
+        const rows = this.sql.exec("SELECT summary FROM messages ORDER BY id ASC LIMIT 30").toArray();
+        const out = [];
+        for (const row of rows) {
+          try {
+            const parsed = JSON.parse(String(row.summary || ""));
+            if (parsed && parsed.id) out.push(parsed);
+          } catch {}
+        }
+        return out;
+      } catch {}
+    }
+    return this.mem.map((m) => m.summary);
+  }
+
+  getDetail(id) {
+    if (this.sql) {
+      try {
+        const rows = this.sql.exec("SELECT payload FROM messages WHERE id = ? LIMIT 1", id).toArray();
+        if (rows.length > 0) return JSON.parse(String(rows[0].payload || ""));
+      } catch {}
+    }
+    const found = this.mem.find((m) => m.id === id);
+    return found ? found.fullMsg : null;
+  }
+
+  deleteMessage(id) {
+    if (this.sql) {
+      try {
+        this.sql.exec("DELETE FROM messages WHERE id = ?", id);
+      } catch {}
+    }
+    this.mem = this.mem.filter((m) => m.id !== id);
+  }
+
+  saveMessage(fullMsg, summary) {
+    if (this.sql) {
+      try {
+        this.sql.exec(
+          "INSERT OR REPLACE INTO messages (id, received_at, summary, payload) VALUES (?, ?, ?, ?)",
+          summary.id,
+          summary.received_at || "",
+          JSON.stringify(summary),
+          JSON.stringify(fullMsg)
+        );
+        this.sql.exec(
+          "DELETE FROM messages WHERE id NOT IN (SELECT id FROM messages ORDER BY id ASC LIMIT 30)"
+        );
+      } catch {}
+    }
+    this.mem = [{ id: summary.id, summary, fullMsg }, ...this.mem.filter((m) => m.id !== summary.id)].slice(0, 30);
+  }
+
+  hasMatch(list, want, excludeSet) {
+    if (want === "verify") {
+      return list.some((m) => {
+        const link = String(m?.zai_verify_link || m?.verify_link || "");
+        if (!link) return false;
+        const tok = extractTokenFromLink(link);
+        return Boolean(tok) && !excludeSet.has(tok);
+      });
+    }
+    return list.length > 0;
+  }
+
+  notifyWaiters() {
+    if (this.waiters.length === 0) return;
+    const current = this.listSummaries();
+    const remaining = [];
+    for (const w of this.waiters) {
+      if (this.hasMatch(current, w.want, w.excludeSet)) {
+        clearTimeout(w.timer);
+        w.resolve(jsonResp({ emails: current, messages: current, source: "do-push" }));
+      } else {
+        remaining.push(w);
+      }
+    }
+    this.waiters = remaining;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (request.method === "POST" && path === "/push") {
+      const body = await request.json().catch(() => null);
+      if (!body || !body.summary || !body.fullMsg) {
+        return jsonResp({ error: "invalid_payload" }, 400);
+      }
+      this.saveMessage(body.fullMsg, body.summary);
+      this.notifyWaiters();
+      return jsonResp({ ok: true });
+    }
+
+    if (request.method === "GET" && path === "/detail") {
+      const id = url.searchParams.get("id") || "";
+      const msg = this.getDetail(id);
+      if (!msg) return jsonResp({ error: "message_not_found" }, 404);
+      return jsonResp({ email: msg, message: msg, source: "do" });
+    }
+
+    if (request.method === "DELETE" && path === "/delete") {
+      const id = url.searchParams.get("id") || "";
+      this.deleteMessage(id);
+      return jsonResp({ deleted: true, id });
+    }
+
+    if (request.method === "GET" && path === "/list") {
+      const waitSec = Number(url.searchParams.get("wait") || 0);
+      const want = String(url.searchParams.get("want") || "").toLowerCase();
+      const excludeRaw = String(url.searchParams.get("exclude") || "");
+      const excludeSet = new Set(
+        excludeRaw
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+
+      const current = this.listSummaries();
+      if (!Number.isFinite(waitSec) || waitSec <= 0 || this.hasMatch(current, want, excludeSet)) {
+        return jsonResp({ emails: current, messages: current, source: "do" });
+      }
+
+      const waitMs = Math.min(22_000, Math.max(1_000, Math.floor(waitSec * 1000)));
+      return new Promise((resolve) => {
+        const entry = { want, excludeSet, resolve, timer: null };
+        entry.timer = setTimeout(() => {
+          this.waiters = this.waiters.filter((w) => w !== entry);
+          const latest = this.listSummaries();
+          resolve(jsonResp({ emails: latest, messages: latest, source: "do-timeout" }));
+        }, waitMs);
+        this.waiters.push(entry);
+      });
+    }
+
+    return jsonResp({ error: "not_found" }, 404);
+  }
+}
+
 export default {
   // 1) Cloudflare Email Routing Catch-All Handler (*@domain -> Worker ini)
-  async email(message, env, _ctx) {
+  async email(message, env, ctx) {
     const kv = env?.TMAIL_KV;
     if (!kv) return;
 
@@ -421,9 +644,6 @@ export default {
     if (!recipient) return;
 
     const domain = recipient.split("@")[1] || "";
-    if (domain) {
-      await rememberDomain(kv, "domains:auto", domain);
-    }
 
     const rawText = await readStreamText(message.raw);
     const [hdrBlock] = splitHeadersBody(rawText);
@@ -437,6 +657,8 @@ export default {
     const bodyText = acc.text.join("\n").trim();
     const bodyHtml = acc.html.join("\n").trim();
     const preview = (bodyText || stripHtmlPreview(bodyHtml)).replace(/\s+/g, " ").trim().slice(0, 180);
+    const zaiVerifyLink = extractZaiVerifyLink(bodyText, bodyHtml, rawText);
+    const otpCode = extractOtpQuick(subject, bodyText, bodyHtml);
 
     // Gunakan timestamp terbalik agar kv.list() langsung mengembalikan pesan TERBARU lebih dulu.
     const revTs = String(Math.max(0, 9999999999999 - Date.now())).padStart(13, "0");
@@ -455,22 +677,62 @@ export default {
       body_html: bodyHtml,
       is_read: false,
       received_at: receivedAt,
+      ...(zaiVerifyLink ? { zai_verify_link: zaiVerifyLink, verify_link: zaiVerifyLink } : {}),
+      ...(otpCode ? { otp_code: otpCode } : {}),
     };
 
-    const summary = {
+    // Simpan zai_verify_link & otp_code langsung di KV metadata (maks 1024 byte)
+    // agar kv.list() langsung mengembalikan link/OTP dalam ~1-3 dtk TANPA menunggu kv.get()!
+    const summary = fitKvMetadata({
       id,
-      sender: sender.slice(0, 120),
-      sender_name: senderName.slice(0, 80),
-      subject: subject.slice(0, 160),
-      preview: preview.slice(0, 180),
+      sender: sender.slice(0, 80),
+      sender_name: senderName.slice(0, 48),
+      subject: subject.slice(0, 100),
+      preview: preview.slice(0, 120),
       is_read: false,
       received_at: receivedAt,
-    };
-
-    await kv.put(`msg:${recipient}:${id}`, JSON.stringify(fullMsg), {
-      expirationTtl: ttl,
-      metadata: summary,
+      ...(zaiVerifyLink ? { zai_verify_link: zaiVerifyLink } : {}),
+      ...(otpCode ? { otp_code: otpCode } : {}),
     });
+
+    // 1) Push INSTAN ke Durable Object SQLite (<20ms global + langsung bangunkan long-poll Rust!)
+    let pushedDo = false;
+    if (env?.INBOX_DO) {
+      try {
+        const stub = env.INBOX_DO.get(env.INBOX_DO.idFromName(recipient));
+        const r = await stub.fetch("https://do/push", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ fullMsg, summary }),
+        });
+        pushedDo = Boolean(r && r.ok);
+      } catch {
+        pushedDo = false;
+      }
+    }
+
+    // 2) Cadangan persisten di KV (non-blocking bila DO sudah berhasil agar latensi nol!)
+    const kvPutPromise = kv
+      .put(`msg:${recipient}:${id}`, JSON.stringify(fullMsg), {
+        expirationTtl: ttl,
+        metadata: summary,
+      })
+      .catch(() => {});
+    if (pushedDo && ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(kvPutPromise);
+    } else {
+      await kvPutPromise;
+    }
+
+    // Catat domain secara non-blocking setelah pesan tersimpan agar tidak menambah latensi.
+    if (domain) {
+      const bg = rememberDomain(kv, "domains:auto", domain).catch(() => {});
+      if (ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(bg);
+      } else {
+        await bg;
+      }
+    }
   },
 
   // 2) HTTP JSON API — 100% kompatibel tmailgo.com Web API & Developer API v1
@@ -498,7 +760,14 @@ export default {
 
     if (request.method === "GET" && path === "/api/health") {
       const domains = await listAllDomains(env);
-      return jsonResp({ ok: true, service: "zcode-tmail-worker", kv_ready: Boolean(kv), domains });
+      return jsonResp({
+        ok: true,
+        service: "zcode-tmail-worker",
+        worker_version: WORKER_VERSION,
+        durable_object: Boolean(env?.INBOX_DO),
+        kv_ready: Boolean(kv),
+        domains,
+      });
     }
 
     if (!kv) {
@@ -640,8 +909,11 @@ export default {
       return jsonResp({ success: true, address: email, email, token: rec.token });
     }
 
-    // --- GET /api/emails/list & /api/v1/messages ---
-    if (request.method === "GET" && (path === "/api/emails/list" || path === "/api/v1/messages")) {
+    // --- GET /api/emails/wait, /api/emails/list & /api/v1/messages ---
+    if (
+      request.method === "GET" &&
+      (path === "/api/emails/wait" || path === "/api/emails/list" || path === "/api/v1/messages")
+    ) {
       const recipient = normalizeEmail(
         url.searchParams.get("recipient") || url.searchParams.get("address") || ""
       );
@@ -652,9 +924,35 @@ export default {
       if (!auth.ok) {
         return jsonResp({ error: "session_required", message: "Token atau password mailbox diperlukan." }, 401);
       }
-      const emails = await listRecipientMessages(kv, recipient);
       const extra = auth.freshToken ? { "x-mailbox-token": auth.freshToken } : {};
-      return jsonResp({ address: recipient, emails, messages: emails }, 200, extra);
+      const waitParam = path === "/api/emails/wait" ? (url.searchParams.get("wait") || "22") : (url.searchParams.get("wait") || "0");
+      const wantParam = url.searchParams.get("want") || (path === "/api/emails/wait" ? "verify" : "");
+      const excludeParam = url.searchParams.get("exclude") || "";
+
+      if (env?.INBOX_DO) {
+        try {
+          const stub = env.INBOX_DO.get(env.INBOX_DO.idFromName(recipient));
+          const qs = new URLSearchParams();
+          if (Number(waitParam) > 0) qs.set("wait", waitParam);
+          if (wantParam) qs.set("want", wantParam);
+          if (excludeParam) qs.set("exclude", excludeParam);
+          const doResp = await stub.fetch(`https://do/list?${qs.toString()}`);
+          if (doResp.ok) {
+            const doJson = await doResp.json().catch(() => null);
+            const doEmails = Array.isArray(doJson?.emails) ? doJson.emails : [];
+            if (doEmails.length > 0 || Number(waitParam) > 0) {
+              return jsonResp(
+                { address: recipient, emails: doEmails, messages: doEmails, source: doJson?.source || "do" },
+                200,
+                extra
+              );
+            }
+          }
+        } catch {}
+      }
+
+      const emails = await listRecipientMessages(kv, recipient);
+      return jsonResp({ address: recipient, emails, messages: emails, source: "kv" }, 200, extra);
     }
 
     // --- GET /api/emails/detail ---
@@ -667,6 +965,16 @@ export default {
       const auth = await authorizeMailboxRead(request, env, recipient);
       if (!auth.ok) {
         return jsonResp({ error: "session_required", message: "Token mailbox tidak valid." }, 401);
+      }
+      if (env?.INBOX_DO) {
+        try {
+          const stub = env.INBOX_DO.get(env.INBOX_DO.idFromName(recipient));
+          const doResp = await stub.fetch(`https://do/detail?id=${encodeURIComponent(id)}`);
+          if (doResp.ok) {
+            const doJson = await doResp.json().catch(() => null);
+            if (doJson?.email) return jsonResp({ email: doJson.email, message: doJson.email, source: "do" });
+          }
+        } catch {}
       }
       const msg = await getKvJson(kv, `msg:${recipient}:${id}`, null);
       if (!msg) {

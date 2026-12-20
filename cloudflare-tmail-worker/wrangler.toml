@@ -14,5 +14,14 @@ RETENTION_DAYS = "7"
 binding = "TMAIL_KV"
 id = "GANTI_DENGAN_KV_NAMESPACE_ID"
 
+# Durable Object SQLite (Gratis di Cloudflare Free Plan — push instan <100ms tanpa delay KV)
+[[durable_objects.bindings]]
+name = "INBOX_DO"
+class_name = "InboxDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["InboxDO"]
+
 # (Opsional) Set kunci rahasia agar hanya ZCode Rotator Anda yang bisa akses Worker:
 #   npx wrangler secret put API_KEY
