@@ -54,6 +54,8 @@ mod tests {
         assert!(WORKER_JS.contains("/api/emails/list"));
         assert!(WORKER_JS.contains("/api/emails/detail"));
         assert!(WORKER_JS.contains("/api/v1/messages"));
+        assert!(WORKER_JS.contains("kv.list("));
+        assert!(WORKER_JS.contains("metadata: summary"));
     }
 
     #[test]
