@@ -299,6 +299,8 @@ pub(super) fn wire_create_and_domain_callbacks(
             if let Some(app) = weak.upgrade() {
                 apply_domains_to_ui(&app);
                 load_imap_fields_to_ui(&app);
+                app.set_worker_status_text(SharedString::new());
+                app.set_worker_status_kind(0);
                 app.set_imap_status_text(SharedString::new());
                 app.set_imap_status_kind(0);
                 app.set_domain_modal_open(true);
@@ -543,6 +545,166 @@ pub(super) fn wire_create_and_domain_callbacks(
                     }
                 }
             });
+        });
+    }
+
+    // ---- Server Tmail (Cloudflare Worker) ----
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_save_worker(move |url, key| {
+            match custom_mail::save_worker_settings(url.as_str(), key.as_str()) {
+                Ok(()) => {
+                    let clean = custom_mail::normalize_worker_url(url.as_str());
+                    if let Some(app) = weak.upgrade() {
+                        app.set_worker_url(SharedString::from(&clean));
+                        apply_domains_to_ui(&app);
+                        if clean.is_empty() {
+                            app.set_worker_status_text(SharedString::from(
+                                "URL Server Tmail dikosongkan (beralih ke IMAP / tmailgo).",
+                            ));
+                            app.set_worker_status_kind(2);
+                        } else {
+                            app.set_worker_status_text(SharedString::from(
+                                "Server Tmail Worker tersimpan (API key terenkripsi).",
+                            ));
+                            app.set_worker_status_kind(1);
+                        }
+                    }
+                    show_toast(
+                        weak.clone(),
+                        state.clone(),
+                        rt.clone(),
+                        String::from("Pengaturan Server Tmail berhasil disimpan."),
+                        1,
+                    );
+                }
+                Err(e) => {
+                    if let Some(app) = weak.upgrade() {
+                        app.set_worker_status_text(SharedString::from(&e));
+                        app.set_worker_status_kind(3);
+                    }
+                    show_toast(weak.clone(), state.clone(), rt.clone(), e, 3);
+                }
+            }
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_test_worker(move |url, key| {
+            let url_s = custom_mail::normalize_worker_url(url.as_str());
+            let key_s = key.trim().to_string();
+            if let Some(app) = weak.upgrade() {
+                app.set_worker_url(SharedString::from(&url_s));
+                app.set_worker_testing(true);
+                app.set_worker_status_text(SharedString::from(
+                    "Menghubungi Cloudflare Tmail Worker & sinkronisasi domain...",
+                ));
+                app.set_worker_status_kind(0);
+            }
+            let w = weak.clone();
+            let st = state.clone();
+            let rt2 = rt.clone();
+            rt.spawn(async move {
+                match custom_mail::worker_api::test_and_list_domains(&url_s, &key_s).await {
+                    Ok((remote_doms, mut ok_msg)) => {
+                        let _ = custom_mail::save_worker_settings(&url_s, &key_s);
+                        if !remote_doms.is_empty() {
+                            let _ = custom_mail::add_domains(&remote_doms.join(","));
+                        }
+                        let local_doms = custom_mail::load_config().domains;
+                        if !local_doms.is_empty() {
+                            if let Ok(n) = custom_mail::worker_api::sync_domains_to_worker(
+                                &url_s,
+                                &key_s,
+                                &local_doms,
+                            )
+                            .await
+                            {
+                                if n > 0 {
+                                    ok_msg.push_str(&format!(" · {} domain tersinkron", n));
+                                }
+                            }
+                        }
+                        let ui_msg = ok_msg.clone();
+                        let w_ui = w.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_ui.upgrade() {
+                                app.set_worker_testing(false);
+                                app.set_worker_status_text(SharedString::from(ui_msg));
+                                app.set_worker_status_kind(1);
+                                apply_domains_to_ui(&app);
+                            }
+                        });
+                        show_toast(w, st, rt2, ok_msg, 1);
+                    }
+                    Err(err_msg) => {
+                        let ui_err = err_msg.clone();
+                        let w_ui = w.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_ui.upgrade() {
+                                app.set_worker_testing(false);
+                                app.set_worker_status_text(SharedString::from(ui_err));
+                                app.set_worker_status_kind(3);
+                            }
+                        });
+                        show_toast(w, st, rt2, err_msg, 3);
+                    }
+                }
+            });
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_export_worker(move || {
+            let doms = custom_mail::load_config().domains;
+            let dest = custom_mail::cf_worker_template::default_export_dir();
+            match custom_mail::cf_worker_template::export_worker_bundle(&dest, &doms) {
+                Ok(dir) => {
+                    let _ = winutil::open_folder_in_explorer(&dir);
+                    let msg = format!(
+                        "Bundel Worker siap deploy diekspor ke: {}",
+                        dir.display()
+                    );
+                    if let Some(app) = weak.upgrade() {
+                        app.set_worker_status_text(SharedString::from(&msg));
+                        app.set_worker_status_kind(1);
+                    }
+                    show_toast(weak.clone(), state.clone(), rt.clone(), msg, 1);
+                }
+                Err(e) => {
+                    show_toast(weak.clone(), state.clone(), rt.clone(), e, 3);
+                }
+            }
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_copy_worker_code(move || {
+            let ok = winutil::copy_to_clipboard(custom_mail::cf_worker_template::WORKER_JS);
+            let msg = if ok {
+                String::from("Kode worker.js disalin ke clipboard — siap tempel di Cloudflare Worker!")
+            } else {
+                String::from("Gagal menyalin ke clipboard — pakai tombol Export Folder.")
+            };
+            if let Some(app) = weak.upgrade() {
+                app.set_worker_status_text(SharedString::from(&msg));
+                app.set_worker_status_kind(if ok { 1 } else { 2 });
+            }
+            show_toast(
+                weak.clone(),
+                state.clone(),
+                rt.clone(),
+                msg,
+                if ok { 1 } else { 2 },
+            );
         });
     }
 }

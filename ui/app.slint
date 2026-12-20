@@ -92,12 +92,19 @@ export component AppWindow inherits Window {
     in property <int> domain-summary-kind: 0; // 0 = tmailgo, 1 = domain sendiri aktif, 2 = peringatan / jeda
     in property <int> blocked-domain-count: 0;
     in-out property <bool> domain-modal-open: false;
-    in-out property <int> domain-modal-tab: 0; // 0 = Domain Sendiri, 1 = Inbox IMAP, 2 = Jeda 1 Minggu
+    in-out property <int> domain-modal-tab: 0; // 0 = Domain Sendiri, 1 = Server Tmail, 2 = Inbox IMAP, 3 = Jeda 1 Minggu
     in property <int> domain-mode: 0;          // 0 = CustomFirst, 1 = CustomOnly, 2 = Combined, 3 = TmailOnly
     in-out property <string> domain-input: "";
     in property <[CustomDomainItem]> custom-domains;
     in property <[BlockedDomainItem]> blocked-domains;
     in property <bool> domain-mx-checking: false;
+    in-out property <string> worker-url: "";
+    in-out property <string> worker-api-key: "";
+    in property <bool> worker-configured: false;
+    in property <bool> worker-testing: false;
+    in property <string> worker-status-text: "";
+    in property <int> worker-status-kind: 0;
+    in-out property <bool> worker-guide-open: false;
     in-out property <string> imap-host: "imap.gmail.com";
     in-out property <string> imap-port: "993";
     in-out property <string> imap-user: "";
@@ -200,6 +207,10 @@ export component AppWindow inherits Window {
     callback domain-remove(string);
     callback domain-set-mode(int);
     callback domain-check-mx();
+    callback domain-save-worker(string, string);
+    callback domain-test-worker(string, string);
+    callback domain-export-worker();
+    callback domain-copy-worker-code();
     callback domain-save-imap(string, string, string, string);
     callback domain-test-imap(string, string, string, string);
     callback domain-refresh();
@@ -784,6 +795,13 @@ export component AppWindow inherits Window {
         custom-domains: root.custom-domains;
         blocked-domains: root.blocked-domains;
         domain-mx-checking: root.domain-mx-checking;
+        worker-url <=> root.worker-url;
+        worker-api-key <=> root.worker-api-key;
+        worker-configured: root.worker-configured;
+        worker-testing: root.worker-testing;
+        worker-status-text: root.worker-status-text;
+        worker-status-kind: root.worker-status-kind;
+        worker-guide-open <=> root.worker-guide-open;
         imap-host <=> root.imap-host;
         imap-port <=> root.imap-port;
         imap-user <=> root.imap-user;
@@ -797,6 +815,10 @@ export component AppWindow inherits Window {
         domain-remove(d) => { root.domain-remove(d); }
         domain-set-mode(m) => { root.domain-set-mode(m); }
         domain-check-mx => { root.domain-check-mx(); }
+        domain-save-worker(u, k) => { root.domain-save-worker(u, k); }
+        domain-test-worker(u, k) => { root.domain-test-worker(u, k); }
+        domain-export-worker => { root.domain-export-worker(); }
+        domain-copy-worker-code => { root.domain-copy-worker-code(); }
         domain-save-imap(h, p, u, pw) => { root.domain-save-imap(h, p, u, pw); }
         domain-test-imap(h, p, u, pw) => { root.domain-test-imap(h, p, u, pw); }
         domain-refresh => { root.domain-refresh(); }
