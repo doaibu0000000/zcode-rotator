@@ -165,6 +165,7 @@ pub async fn tmail_domains() -> Result<Vec<String>, String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MailSource {
     Tmailgo,
+    CustomWorker,
     CustomImap,
 }
 
@@ -321,21 +322,63 @@ pub async fn tmail_create_mailbox_ex(_desired_pw: &str, exclude_domains: &[Strin
 }
 
 /// Pembuat mailbox terpadu untuk pembuatan akun otomatis:
-/// mendukung domain sendiri (catch-all IMAP) & tmailgo.com sesuai mode pilihan user,
-/// dan SELALU melewati domain yang sedang dalam masa jeda blokir 1 minggu.
+/// mendukung domain sendiri (Server Tmail Cloudflare Worker identik tmailgo.com maupun
+/// catch-all IMAP) & tmailgo.com sesuai mode pilihan user, dan SELALU melewati domain
+/// yang sedang dalam masa jeda blokir 1 minggu.
 pub async fn create_signup_mailbox(desired_pw: &str) -> Result<TmailMailbox, String> {
-    use crate::custom_mail::{self, DomainMode};
+    use crate::custom_mail::{self, mailboxes::SavedMailbox, DomainMode, ReceiverBackend};
 
     let cfg = custom_mail::load_config();
     let blocked = crate::cmds_buat::blocked_mail_domains();
     let has_custom_domains = !cfg.domains.is_empty();
-    let imap_ok = cfg.imap_ready();
+    let active_backend = cfg.active_backend();
+    let custom_ok = active_backend.is_some();
 
-    let make_custom = |dom: String| TmailMailbox {
-        email: custom_mail::generate_custom_email(&dom),
-        password: desired_pw.to_string(),
-        token: String::new(),
-        source: MailSource::CustomImap,
+    let make_custom = |dom: String| async {
+        let now_str = chrono::Local::now().format("%d/%m %H:%M").to_string();
+        match active_backend {
+            Some(ReceiverBackend::WorkerApi) => {
+                let mb = custom_mail::worker_api::worker_generate_mailbox(
+                    &cfg.worker_url,
+                    &cfg.worker_api_key,
+                    &[dom],
+                    desired_pw,
+                )
+                .await?;
+                let _ = custom_mail::mailboxes::upsert_mailbox(SavedMailbox {
+                    email: mb.email.clone(),
+                    password: mb.password.clone(),
+                    token: mb.token.clone(),
+                    source: String::from("worker"),
+                    created_at: now_str,
+                });
+                Ok(TmailMailbox {
+                    email: mb.email,
+                    password: mb.password,
+                    token: mb.token,
+                    source: MailSource::CustomWorker,
+                })
+            }
+            Some(ReceiverBackend::Imap) => {
+                let email = custom_mail::generate_custom_email(&dom);
+                let _ = custom_mail::mailboxes::upsert_mailbox(SavedMailbox {
+                    email: email.clone(),
+                    password: desired_pw.to_string(),
+                    token: String::new(),
+                    source: String::from("imap"),
+                    created_at: now_str,
+                });
+                Ok(TmailMailbox {
+                    email,
+                    password: desired_pw.to_string(),
+                    token: String::new(),
+                    source: MailSource::CustomImap,
+                })
+            }
+            _ => Err(String::from(
+                "CUSTOM_CONFIG_ERROR: Penerima email domain sendiri belum diatur. Buka Kelola Domain → tab Server Tmail (Cloudflare) atau Inbox IMAP.",
+            )),
+        }
     };
 
     match cfg.mode {
@@ -345,13 +388,13 @@ pub async fn create_signup_mailbox(desired_pw: &str) -> Result<TmailMailbox, Str
                     "CUSTOM_CONFIG_ERROR: Mode 'Hanya Domain Sendiri' aktif tetapi daftar domain sendiri masih kosong. Tambahkan domain di tombol Kelola Domain.",
                 ));
             }
-            if !imap_ok {
+            if !custom_ok {
                 return Err(String::from(
-                    "CUSTOM_CONFIG_ERROR: Inbox IMAP belum diatur (Email & App Password). Atur dulu di tombol Kelola Domain → tab Inbox IMAP agar link verifikasi bisa dibaca otomatis.",
+                    "CUSTOM_CONFIG_ERROR: Penerima email domain sendiri belum diatur. Buka Kelola Domain → tab Server Tmail (Cloudflare) atau Inbox IMAP agar kode verifikasi terbaca otomatis.",
                 ));
             }
             if let Some(dom) = custom_mail::pick_next_custom_domain(&blocked) {
-                return Ok(make_custom(dom));
+                return make_custom(dom).await;
             }
             let hint = crate::cmds_buat::soonest_blocked_hint(&cfg.domains)
                 .map(|h| format!(" (terdekat aktif lagi: {})", h))
@@ -363,9 +406,9 @@ pub async fn create_signup_mailbox(desired_pw: &str) -> Result<TmailMailbox, Str
             ))
         }
         DomainMode::CustomFirst => {
-            if has_custom_domains && imap_ok {
+            if has_custom_domains && custom_ok {
                 if let Some(dom) = custom_mail::pick_next_custom_domain(&blocked) {
-                    return Ok(make_custom(dom));
+                    return make_custom(dom).await;
                 }
                 // Semua domain sendiri sedang jeda 1 minggu -> fallback ke tmailgo.com yang TIDAK diblokir
                 match tmail_create_mailbox_ex(desired_pw, &blocked).await {
@@ -386,18 +429,18 @@ pub async fn create_signup_mailbox(desired_pw: &str) -> Result<TmailMailbox, Str
                     Err(e) => Err(e),
                 }
             } else {
-                if has_custom_domains && !imap_ok {
-                    static WARNED_IMAP: std::sync::atomic::AtomicBool =
+                if has_custom_domains && !custom_ok {
+                    static WARNED_RECEIVER: std::sync::atomic::AtomicBool =
                         std::sync::atomic::AtomicBool::new(false);
-                    if !WARNED_IMAP.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                        outln("  [!] Domain sendiri sudah diisi tetapi Inbox IMAP belum diatur — memakai tmailgo.com sementara (atur IMAP di tombol Kelola Domain).");
+                    if !WARNED_RECEIVER.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                        outln("  [!] Domain sendiri sudah diisi tetapi Server Tmail (Cloudflare) / Inbox IMAP belum diatur — memakai tmailgo.com sementara (atur di tombol Kelola Domain).");
                     }
                 }
                 tmail_create_mailbox_ex(desired_pw, &blocked).await
             }
         }
         DomainMode::Combined => {
-            let custom_avail: Vec<String> = if has_custom_domains && imap_ok {
+            let custom_avail: Vec<String> = if has_custom_domains && custom_ok {
                 cfg.domains
                     .iter()
                     .filter(|d| !blocked.iter().any(|b| b.eq_ignore_ascii_case(d)))
@@ -431,7 +474,7 @@ pub async fn create_signup_mailbox(desired_pw: &str) -> Result<TmailMailbox, Str
             let pick_idx = rand::thread_rng().gen_range(0..total);
             if pick_idx < custom_avail.len() {
                 if let Some(dom) = custom_mail::pick_next_custom_domain(&blocked) {
-                    return Ok(make_custom(dom));
+                    return make_custom(dom).await;
                 }
             }
             if !tmail_avail.is_empty() {
@@ -440,7 +483,7 @@ pub async fn create_signup_mailbox(desired_pw: &str) -> Result<TmailMailbox, Str
                 }
             }
             if let Some(dom) = custom_mail::pick_next_custom_domain(&blocked) {
-                return Ok(make_custom(dom));
+                return make_custom(dom).await;
             }
             Err(String::from(
                 "ALL_DOMAINS_BLOCKED: Tidak ada domain aktif yang tersedia saat ini.",
@@ -457,7 +500,7 @@ pub async fn ensure_signup_domain_available() -> Result<(), String> {
 
     let cfg = custom_mail::load_config();
     let blocked = crate::cmds_buat::blocked_mail_domains();
-    let custom_active: Vec<String> = if !cfg.domains.is_empty() && cfg.imap_ready() {
+    let custom_active: Vec<String> = if !cfg.domains.is_empty() && cfg.custom_ready() {
         cfg.domains
             .iter()
             .filter(|d| !blocked.iter().any(|b| b.eq_ignore_ascii_case(d)))
@@ -474,9 +517,9 @@ pub async fn ensure_signup_domain_available() -> Result<(), String> {
                     "Mode 'Hanya Domain Sendiri' aktif tetapi belum ada domain ditambahkan. Buka Kelola Domain untuk menambah domain.",
                 ));
             }
-            if !cfg.imap_ready() {
+            if !cfg.custom_ready() {
                 return Err(String::from(
-                    "Inbox IMAP belum diatur. Buka Kelola Domain → tab Inbox IMAP lalu isi Email & App Password IMAP terlebih dahulu.",
+                    "Penerima email domain sendiri belum diatur. Buka Kelola Domain → tab Server Tmail (Cloudflare) atau Inbox IMAP terlebih dahulu.",
                 ));
             }
             if custom_active.is_empty() {
@@ -535,10 +578,13 @@ pub async fn ensure_signup_domain_available() -> Result<(), String> {
     }
 }
 
-/// Cek daftar link verifikasi sesuai sumber mailbox (tmailgo API vs IMAP catch-all).
+/// Cek daftar link verifikasi sesuai sumber mailbox (tmailgo API, Server Tmail Worker, atau IMAP catch-all).
 pub async fn list_verify_links(source: MailSource, recipient: &str, token: &str) -> Vec<(String, String)> {
     match source {
         MailSource::Tmailgo => tmail_list_verify_links(recipient, token).await,
+        MailSource::CustomWorker => {
+            crate::custom_mail::worker_api::worker_list_verify_links(recipient, token).await
+        }
         MailSource::CustomImap => crate::custom_mail::imap_list_verify_links(recipient).await,
     }
 }

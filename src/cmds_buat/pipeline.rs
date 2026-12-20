@@ -97,16 +97,25 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
         }
         if !is_create_cancelled() {
             if let Ok(m) = &res {
-                if m.source == flows::MailSource::CustomImap {
-                    outln(&format!(
-                        "  {}[OK] Email siap (Domain Sendiri):\n        {:<9}: {}",
-                        tag, "Email", m.email
-                    ));
-                } else {
-                    outln(&format!(
-                        "  {}[OK] Email acak siap:\n        {:<9}: {}\n        {:<9}: {}",
-                        tag, "Email", m.email, "Password", m.password
-                    ));
+                match m.source {
+                    flows::MailSource::CustomImap => {
+                        outln(&format!(
+                            "  {}[OK] Email siap (Domain Sendiri · IMAP):\n        {:<9}: {}",
+                            tag, "Email", m.email
+                        ));
+                    }
+                    flows::MailSource::CustomWorker => {
+                        outln(&format!(
+                            "  {}[OK] Email siap (Domain Sendiri · Server Tmail):\n        {:<9}: {}\n        {:<9}: {}",
+                            tag, "Email", m.email, "Password", m.password
+                        ));
+                    }
+                    flows::MailSource::Tmailgo => {
+                        outln(&format!(
+                            "  {}[OK] Email acak siap:\n        {:<9}: {}\n        {:<9}: {}",
+                            tag, "Email", m.email, "Password", m.password
+                        ));
+                    }
                 }
             }
         }
@@ -281,13 +290,22 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
                         mail_token = mb.token;
                         mail_source = mb.source;
                         username = email.split('@').next().unwrap_or("").to_string();
-                        if mail_source == flows::MailSource::CustomImap {
-                            outln(&format!("  {}    Email baru : {} (Domain Sendiri)", tag, email));
-                        } else {
-                            outln(&format!(
-                                "  {}    Email baru : {}\n        Password   : {}",
-                                tag, email, mail_pw
-                            ));
+                        match mail_source {
+                            flows::MailSource::CustomImap => {
+                                outln(&format!("  {}    Email baru : {} (Domain Sendiri · IMAP)", tag, email));
+                            }
+                            flows::MailSource::CustomWorker => {
+                                outln(&format!(
+                                    "  {}    Email baru : {} (Domain Sendiri · Server Tmail)\n        Password   : {}",
+                                    tag, email, mail_pw
+                                ));
+                            }
+                            flows::MailSource::Tmailgo => {
+                                outln(&format!(
+                                    "  {}    Email baru : {}\n        Password   : {}",
+                                    tag, email, mail_pw
+                                ));
+                            }
                         }
                         continue;
                     }
@@ -541,17 +559,27 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
             outln("      MENGGUGURKAN diam-diam: IP/device masih dianggap panas, atau domain");
             outln("      email sementara sedang difilter. Ulangi lewat proxy berbeda.");
         }
-        if mail_source == flows::MailSource::CustomImap {
-            let imap_u = crate::custom_mail::load_config().imap_user;
-            outln(&format!(
-                "    Periksa inbox catch-all IMAP ({}) termasuk folder Spam, lalu pastikan MX domain sudah aktif.",
-                imap_u
-            ));
-        } else {
-            outln(&format!(
-                "    Inbox bisa dibuka manual di tmailgo.com — login: {} / {}",
-                email, mail_pw
-            ));
+        match mail_source {
+            flows::MailSource::CustomImap => {
+                let imap_u = crate::custom_mail::load_config().imap_user;
+                outln(&format!(
+                    "    Periksa inbox catch-all IMAP ({}) termasuk folder Spam, lalu pastikan MX domain sudah aktif.",
+                    imap_u
+                ));
+            }
+            flows::MailSource::CustomWorker => {
+                let wu = crate::custom_mail::load_config().worker_url;
+                outln(&format!(
+                    "    Periksa Cloudflare Email Routing Catch-All → Worker ({}) & pastikan MX domain menunjuk ke Cloudflare.",
+                    wu
+                ));
+            }
+            flows::MailSource::Tmailgo => {
+                outln(&format!(
+                    "    Inbox bisa dibuka manual di tmailgo.com — login: {} / {}",
+                    email, mail_pw
+                ));
+            }
         }
         outln("    Daftarkan email itu manual di chat.z.ai/auth?action=signup (captcha),");
         outln(&format!(
@@ -765,19 +793,30 @@ pub(super) async fn finalize_phase(f: &BuatFlags, w: SignupWork, auto_switch: bo
         let mut plan_line = String::new();
         if let Some(mname) = meta.get("name").and_then(|v| v.as_str()) {
             let mut patch = serde_json::Map::new();
-            if w.mail_source == flows::MailSource::CustomImap {
-                let ccfg = crate::custom_mail::load_config();
-                patch.insert(
-                    String::from("customDomainMailbox"),
-                    serde_json::json!({ "email": email, "imapHost": ccfg.imap_host, "imapUser": ccfg.imap_user }),
-                );
-                patch.insert(String::from("createdBy"), Value::String(String::from("auto-custom-domain")));
-            } else {
-                patch.insert(
-                    String::from("tmailMailbox"),
-                    serde_json::json!({ "email": email, "password": mail_pw }),
-                );
-                patch.insert(String::from("createdBy"), Value::String(String::from("auto-tmail")));
+            match w.mail_source {
+                flows::MailSource::CustomImap => {
+                    let ccfg = crate::custom_mail::load_config();
+                    patch.insert(
+                        String::from("customDomainMailbox"),
+                        serde_json::json!({ "email": email, "imapHost": ccfg.imap_host, "imapUser": ccfg.imap_user }),
+                    );
+                    patch.insert(String::from("createdBy"), Value::String(String::from("auto-custom-domain")));
+                }
+                flows::MailSource::CustomWorker => {
+                    let ccfg = crate::custom_mail::load_config();
+                    patch.insert(
+                        String::from("customDomainMailbox"),
+                        serde_json::json!({ "email": email, "password": mail_pw, "workerUrl": ccfg.worker_url }),
+                    );
+                    patch.insert(String::from("createdBy"), Value::String(String::from("auto-custom-worker")));
+                }
+                flows::MailSource::Tmailgo => {
+                    patch.insert(
+                        String::from("tmailMailbox"),
+                        serde_json::json!({ "email": email, "password": mail_pw }),
+                    );
+                    patch.insert(String::from("createdBy"), Value::String(String::from("auto-tmail")));
+                }
             }
             patch.insert(String::from("zaiPassword"), Value::String(zai_password.clone()));
             patch.insert(String::from("deviceProfile"), w.dev.to_json());
