@@ -83,36 +83,36 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
     let receiver_ok = cfg.custom_ready();
 
     let (summary, summary_kind) = match cfg.mode {
-        custom_mail::DomainMode::TmailOnly => (String::from("Email bawaan"), 0),
+        custom_mail::DomainMode::TmailOnly => (String::from("tmailgo.com"), 0),
         custom_mail::DomainMode::CustomOnly => {
             if total_custom == 0 {
                 (String::from("Belum ada domain"), 2)
             } else if !receiver_ok {
                 (format!("{} domain (belum terhubung)", total_custom), 2)
             } else if active_custom == 0 {
-                (String::from("Semua domain sedang istirahat"), 2)
+                (String::from("Semua domain sedang diblokir"), 2)
             } else {
                 (format!("{}/{} domain siap", active_custom, total_custom), 1)
             }
         }
         custom_mail::DomainMode::CustomFirst => {
             if total_custom == 0 {
-                (String::from("Email bawaan"), 0)
+                (String::from("tmailgo.com"), 0)
             } else if !receiver_ok {
                 (format!("{} domain (belum terhubung)", total_custom), 2)
             } else if active_custom == 0 {
-                (String::from("Domain istirahat · pakai bawaan"), 2)
+                (String::from("Domain diblokir · pakai tmailgo"), 2)
             } else {
                 (format!("{}/{} domain siap", active_custom, total_custom), 1)
             }
         }
         custom_mail::DomainMode::Combined => {
             if total_custom > 0 && receiver_ok {
-                (format!("Campur ({} domain + bawaan)", active_custom), 1)
+                (format!("Campur ({} domain + tmailgo)", active_custom), 1)
             } else if total_custom > 0 {
                 (format!("{} domain (belum terhubung)", total_custom), 2)
             } else {
-                (String::from("Email bawaan"), 0)
+                (String::from("tmailgo.com"), 0)
             }
         }
     };

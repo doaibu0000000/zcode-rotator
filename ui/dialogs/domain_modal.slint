@@ -314,15 +314,18 @@ export component DomainManagerModal inherits Rectangle {
                             spacing: 3px;
 
                             for pair in [
-                                { idx: 0, label: "Utama Sendiri" },
-                                { idx: 1, label: "Hanya Sendiri" },
-                                { idx: 2, label: "Campur" },
-                                { idx: 3, label: "Bawaan" },
+                                { idx: 1, label: "Domain Sendiri" },
+                                { idx: 3, label: "tmailgo.com" },
+                                { idx: 2, label: "Campur Acak" },
                             ]: Rectangle {
+                                property <bool> is-selected: pair.idx == 1
+                                    ? (root.domain-mode == 1 || root.domain-mode == 0)
+                                    : (root.domain-mode == pair.idx);
+
                                 horizontal-stretch: 1;
                                 border-radius: 5px;
-                                background: root.domain-mode == pair.idx ? #1B3538 : (seg-ta.has-hover ? #2A2A2E : transparent);
-                                border-width: root.domain-mode == pair.idx ? 1px : 0px;
+                                background: self.is-selected ? #1B3538 : (seg-ta.has-hover ? #2A2A2E : transparent);
+                                border-width: self.is-selected ? 1px : 0px;
                                 border-color: #00C1CD;
                                 animate background { duration: 100ms; }
 
@@ -336,9 +339,9 @@ export component DomainManagerModal inherits Rectangle {
 
                                 Text {
                                     text: pair.label;
-                                    color: root.domain-mode == pair.idx ? #5EEBF4 : (seg-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                    color: parent.is-selected ? #5EEBF4 : (seg-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                     font-size: 12.5px;
-                                    font-weight: root.domain-mode == pair.idx ? 600 : 500;
+                                    font-weight: parent.is-selected ? 600 : 500;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                     overflow: elide;
@@ -348,10 +351,9 @@ export component DomainManagerModal inherits Rectangle {
                     }
 
                     Text {
-                        text: root.domain-mode == 0 ? "Utamakan domain Anda. Jika sedang istirahat sementara, otomatis pakai email bawaan." :
-                              root.domain-mode == 1 ? "Hanya memakai domain Anda sendiri." :
-                              root.domain-mode == 2 ? "Campur acak antara domain Anda dan email bawaan." :
-                              "Hanya memakai email bawaan. Domain Anda disimpan saja.";
+                        text: (root.domain-mode == 0 || root.domain-mode == 1) ? "Hanya memakai domain Anda sendiri untuk membuat akun & menerima OTP." :
+                              root.domain-mode == 3 ? "Hanya memakai email otomatis dari tmailgo.com." :
+                              "Mengacak otomatis antara domain Anda sendiri dan tmailgo.com.";
                         color: Theme.text-muted;
                         font-size: 12px;
                         wrap: word-wrap;
