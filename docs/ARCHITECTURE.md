@@ -55,7 +55,7 @@ ZCode Rotator/
 | `src/rotasi/` | `mod.rs`, `policy.rs`, `standby.rs`, `watcher.rs`, `verif.rs` | Watcher rotasi otomatis per model (`GLM-5.4` / `GLM-5.3-Flash`), ranking/hysteresis, `spare-pool.json` |
 | `src/hotsw/` | `mod.rs`, `ui_patch.rs`, `host_failover.rs`, `composer.rs` | Hot-switch via CDP: suntik profil React, patch kuota, live inspector failover, switch model & auto-continue |
 | `src/zproc/` | `mod.rs`, `switch.rs`, `daemon.rs` | Manajemen proses ZCode, switch (`WriteOnly`/`Hot`/`Restart`), `aktifasi` ala PC baru, daemon |
-| `src/integrasi/` | `mod.rs`, `catalog.rs`, `sys.rs`, `toolchains.rs`, `installer.rs`, `updates.rs` | Katalog MCP Server/CLI/Skills, provisioning runtime portabel (Node/Rust/uv/Java/Dart), cek update |
+| `src/integrasi/` | `mod.rs`, `catalog.rs`, `sys.rs`, `toolchains.rs`, `installer.rs`, `updates.rs` | Katalog MCP Server/CLI/Skills (termasuk **Rust Anything** `erkamyaman/rust-anything`, REA, Chrome DevTools, Camofox, rust-analyzer, Dart/Flutter), provisioning runtime portabel (Node/Rust+rustfmt+clippy/uv/Java/Dart), cek update |
 | `src/cmds_basic/` | `mod.rs`, `list.rs`, `bundle.rs` | `capture`, `hapus`, `switch`, `diag`, burst balance refresh (`list`), export/import bundel terenkripsi |
 | `src/cmds_buat/` | `mod.rs`, `domain_block.rs`, `pipeline.rs` | Buat akun otomatis paralel, kuota 5 akun/IP, jeda blokir domain 1 minggu, cek Start Plan |
 | `src/cmds_klaim.rs` | — | Klaim Start Plan via API + jendela Aliyun captcha lokal + background watcher |
@@ -72,11 +72,11 @@ ZCode Rotator/
 | `src/hosthook.rs` | — | Injeksi `zr-hook.cjs` v7 ke `resources/glm/zcode.cjs` (0ms in-flight failover + anti-`[1210]`) |
 | `src/taillog.rs` | — | Parse JSON `billing/balance` → bucket kuota & baca log live ZCode |
 | `src/browser.rs` | — | Peluncur Chrome/Edge CDP untuk login/captcha + watchdog cleanup |
-| `src/winutil.rs` | — | Win32 console VT, ikon taskbar (`WM_SETICON` + `AppUserModel.*`), shortcut `.lnk`, non-elevated launch |
+| `src/winutil.rs` | — | Win32 console VT, ikon taskbar (`WM_SETICON`, menjaga pengelompokan pin taskbar native tanpa menimpa AUMID GUI), guard single-instance GUI, shortcut `.lnk`, non-elevated launch |
 | `src/logging.rs` | — | Logger harian `data/logs/rotator-YYYY-MM-DD.log`, `STEP` breadcrumbs |
 | `src/sysproxy.rs` | — | Pembersih sekali jalan sisa proxy sistem WinINET versi lama |
-| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + modal Domain Email 3 tab ringkas: `Domain` dengan panel detail/panduan `domain_detail_panel.slint`, `Koneksi`, `Diblokir`; email & OTP berjalan otomatis di latar) |
-| `cloudflare-tmail-worker/` | `worker.js`, `wrangler.toml`, `README.md` | Cloudflare Email Routing Catch-All Worker siap deploy (zero-dependency, API 100% identik `tmailgo.com`, tertanam di `zr.exe` untuk 1-klik export/salin) |
+| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (mark titlebar transparan 18px `zcode-mark.png`, 7 tab view termasuk ikon resmi `rust-anything.png`, + modal Domain Email studio flat 3 tab: `Domain` dengan panel detail/chip NS salin-cepat `domain_detail_panel.slint`, `Koneksi`, `Diblokir`) |
+| `cloudflare-tmail-worker/` | `worker.js`, `wrangler.toml`, `README.md` | Cloudflare Email Routing Catch-All Worker **v3** (SQLite Durable Object `InboxDO` + instant long-poll push `/api/emails/wait`, API 100% identik `tmailgo.com`, tertanam di `zr.exe` untuk auto-upgrade 1-klik) |
 
 ---
 
@@ -149,9 +149,10 @@ Hasil analisis REA terhadap `tmailgo.com` menunjukkan arsitektur penerimaan emai
 | `POST /api/auth/signup` | Buat mailbox dengan `username@domain` + `password` pilihan sendiri (identik `tmailgo.com/login?signup=true`). |
 | `POST /api/auth/login` (atau `/api/v1/token`) | Login ulang ke mailbox tersimpan untuk memperbarui session `token`. |
 | `GET /api/emails/list?recipient={email}` (atau `/api/v1/messages`) | Daftar email masuk terbaru (header `x-mailbox-token`, `Authorization: Bearer`, dan opsional `X-API-Key`). |
+| `GET /api/emails/wait?recipient={email}&wait={sec}` | Long-poll push instan dari SQLite Durable Object (`InboxDO`) — langsung bangun `<150ms` begitu email verifikasi masuk tanpa menunggu replikasi global KV. |
 | `GET /api/emails/detail?recipient={email}&id={id}` | Isi lengkap (`body_text` & `body_html`) untuk ekstraksi otomatis kode OTP (4–8 digit) dan link verifikasi (`src/custom_mail/otp.rs`). |
 
-Domain yang ditolak `chat.z.ai` (`EMAIL_DOMAIN_BLOCKED`) dicatat di `data\state.json` dengan masa jeda 1 minggu. Vault mailbox sementara lokal disimpan terenkripsi di `data\custom-mailboxes.json`.
+Domain yang ditolak `chat.z.ai` (`EMAIL_DOMAIN_BLOCKED`) dicatat di `data\state.json` dengan masa jeda 1 minggu, sedangkan domain yang berulang kali menghasilkan akun `Tanpa Plan` otomatis diturunkan prioritasnya (`domain_block.rs`). Vault mailbox sementara lokal disimpan terenkripsi di `data\custom-mailboxes.json`.
 
 ### 3.4 Aliyun Captcha Scenes
 - **Auth (`chat.z.ai` signup/signin):** `SceneId = "36qgs6xb"`, `prefix = "no8xfe"`, `region = "sgp"`, mode `embed` (`CHAT_CAPTCHA_SCENE`).
