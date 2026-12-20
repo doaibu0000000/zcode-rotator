@@ -1767,6 +1767,30 @@ pub fn open_folder_in_explorer(_path: &std::path::Path) -> bool {
     false
 }
 
+/// Buka URL HTTP/HTTPS di browser default sistem.
+#[cfg(windows)]
+#[allow(dead_code)]
+pub fn open_url_in_browser(url: &str) -> bool {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let u = url.trim();
+    if !(u.starts_with("https://") || u.starts_with("http://")) {
+        return false;
+    }
+    Command::new("cmd")
+        .args(["/C", "start", "", u])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .is_ok()
+}
+
+#[cfg(not(windows))]
+#[allow(dead_code)]
+pub fn open_url_in_browser(_url: &str) -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
