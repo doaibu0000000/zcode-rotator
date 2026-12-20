@@ -87,35 +87,19 @@ pub async fn check_domain_mx(domain: &str) -> MxCheckResult {
     let res = if !queried {
         MxCheckResult {
             ok: false,
-            summary: String::from("Gagal cek DNS"),
+            summary: String::from("Gagal dicek"),
             hosts: Vec::new(),
         }
     } else if clean_hosts.is_empty() {
         MxCheckResult {
             ok: false,
-            summary: String::from("Belum ada MX"),
+            summary: String::from("Belum terhubung"),
             hosts: Vec::new(),
         }
     } else {
-        let first = &clean_hosts[0];
-        let provider = if first.contains("mx.cloudflare.net") || first.contains("cloudflare.net") {
-            String::from("MX Siap (Cloudflare)")
-        } else if first.contains("forwardemail.net") {
-            String::from("MX Siap (ForwardEmail)")
-        } else if first.contains("improvmx.com") {
-            String::from("MX Siap (ImprovMX)")
-        } else if first.contains("google.com") || first.contains("googlemail.com") {
-            String::from("MX Siap (Google)")
-        } else if first.contains("zoho.") {
-            String::from("MX Siap (Zoho)")
-        } else if first.contains("rumahweb.") {
-            String::from("MX Siap (Rumahweb)")
-        } else {
-            format!("MX Siap ({})", first)
-        };
         MxCheckResult {
             ok: true,
-            summary: provider,
+            summary: String::from("Siap dipakai"),
             hosts: clean_hosts,
         }
     };
