@@ -49,7 +49,7 @@ ZCode Rotator/
 | Modul / Folder | Submodul | Fokus Utama |
 |---|---|---|
 | `src/main.rs` | — | Entry GUI Slint & CLI, dispatch subcommand, `#![windows_subsystem = "windows"]` |
-| `src/gui/` | `mod.rs`, `window.rs`, `state_sync.rs`, `handlers_system.rs`, `handlers_accounts.rs`, `handlers_create.rs` | Controller aplikasi desktop Slint + Rust (7 tab, DPI/Win32 icon, state sync, callback handlers) |
+| `src/gui/` | `mod.rs`, `window.rs`, `state_sync.rs`, `handlers_system.rs`, `handlers_accounts.rs`, `handlers_create.rs`, `handlers_domain.rs` | Controller aplikasi desktop Slint + Rust (7 tab, DPI/Win32 icon, state sync, callback handlers) |
 | `src/flows/` | `mod.rs`, `chat_auth.rs`, `oauth.rs`, `tmail.rs` | OAuth CLI (`zcode.z.ai`), Auth API (`chat.z.ai`, `token_v2`), token bisnis (`api.z.ai`), `tmailgo.com` |
 | `src/net/` | `mod.rs`, `version.rs`, `proxy_relay.rs`, `doh.rs`, `balance.rs` | HTTP client (`zr-net`), auto-detect `app_version`, header billing, DoH pinning, proxy relay, `netcek` |
 | `src/rotasi/` | `mod.rs`, `policy.rs`, `standby.rs`, `watcher.rs`, `verif.rs` | Watcher rotasi otomatis per model (`GLM-5.4` / `GLM-5.3-Flash`), ranking/hysteresis, `spare-pool.json` |
@@ -62,7 +62,7 @@ ZCode Rotator/
 | `src/cmds_login.rs` | — | `login` terbantu (CDP), `add`, `addmail`, `refresh` |
 | `src/cmds_referral.rs` | — | Referral bind-code, `--daftar`, `--status`, scene captcha auth (`CHAT_CAPTCHA_SCENE`) |
 | `src/cmds_proxy.rs` | — | Pool proxy Webshare (`proxy.json`), cooldown 24 jam (`proxy-usage.json`) |
-| `src/custom_mail.rs` | — | Multi-domain sendiri + receiver IMAP catch-all (TLS) untuk verifikasi email |
+| `src/custom_mail/` | `mod.rs`, `dns.rs`, `otp.rs`, `worker_api.rs`, `cf_worker_template.rs`, `mailboxes.rs`, `imap.rs`, `cli.rs` | Multi-domain sendiri setara `tmailgo.com`: Cloudflare Email Routing Worker API + ekstraktor OTP/link + vault mailbox lokal + fallback IMAP TLS 993 |
 | `src/subagents.rs` | — | Sinkronisasi konfigurasi subagents ZCode (`AGENTS.md` & builtin overrides) |
 | `src/menu.rs` | — | Menu interaktif console klasik (`zr cli` / `zr menu-cli`) |
 | `src/cfg.rs` | — | Load `config.json` (tahan BOM), path `data/`, migrasi 1x |
@@ -75,7 +75,8 @@ ZCode Rotator/
 | `src/winutil.rs` | — | Win32 console VT, ikon taskbar (`WM_SETICON` + `AppUserModel.*`), shortcut `.lnk`, non-elevated launch |
 | `src/logging.rs` | — | Logger harian `data/logs/rotator-YYYY-MM-DD.log`, `STEP` breadcrumbs |
 | `src/sysproxy.rs` | — | Pembersih sekali jalan sisa proxy sistem WinINET versi lama |
-| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + 4 modal dialog terpisah) |
+| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + modal dialog terpisah termasuk `domain_worker_tab.slint` & `domain_otp_tab.slint`) |
+| `cloudflare-tmail-worker/` | `worker.js`, `wrangler.toml`, `README.md` | Cloudflare Email Routing Catch-All Worker siap deploy (zero-dependency, API 100% identik `tmailgo.com`, tertanam di `zr.exe` untuk 1-klik export/salin) |
 
 ---
 
@@ -136,16 +137,21 @@ Authorization: Bearer <zcodejwttoken>
 | `POST https://api.z.ai/api/auth/z/login` | Tukar `data.zai.access_token` → token bisnis HS512 tanpa `exp` untuk `oauth:zai:access_token`. |
 | `POST https://api.z.ai/api/coding/paas/v4/chat/completions` | Kirim pesan uji untuk menyelesaikan task reward `send_message`. |
 
-### 3.3 Temp Mail API (`https://tmailgo.com`)
+### 3.3 Temp Mail API (`https://tmailgo.com` & Self-Hosted Cloudflare Tmail Worker)
+
+Hasil analisis REA terhadap `tmailgo.com` menunjukkan arsitektur penerimaan email berbasis **Cloudflare Email Routing (`route1/2/3.mx.cloudflare.net`) → Catch-All Email Worker → HTTP JSON API**. ZCode Rotator menyediakan bundel `cloudflare-tmail-worker/` tertanam dan client `src/custom_mail/worker_api.rs` dengan kontrak endpoint yang **identik** sehingga domain sendiri dapat membuat mailbox sementara dan membaca OTP/link verifikasi secara otomatis tanpa IMAP/Gmail:
 
 | Method & Endpoint | Fungsi |
 |---|---|
-| `GET /api/domains/list` | Ambil domain aktif (`is_verified == true && admin_approval == "approved"`), cache 10 menit. |
-| `POST /api/mailbox/generate` | Protokol 2-fase (`phase: "prepare"` → `capability` → `phase: "commit"`) dengan header `x-generation-request-id` (UUID v4). |
-| `GET /api/emails/list?recipient={email}` | Daftar email masuk (header `x-mailbox-token` & `Authorization: Bearer`). |
-| `GET /api/emails/detail?recipient={email}&id={id}` | Isi email untuk mengekstrak link verifikasi `chat.z.ai/auth/verify?...`. |
+| `GET /api/domains/list` (atau `/api/v1/domains`) | Ambil domain aktif (`is_verified == true && admin_approval == "approved"`). |
+| `POST /api/domains/custom/add` | Daftarkan / sinkronkan domain sendiri ke KV Worker. |
+| `POST /api/mailbox/generate` (atau `/api/v1/mailboxes`) | Protokol 2-fase (`phase: "prepare"` → `capability` → `phase: "commit"`) dengan header `x-generation-request-id` (UUID v4) → return `email`, `password`, `token`. |
+| `POST /api/auth/signup` | Buat mailbox dengan `username@domain` + `password` pilihan sendiri (identik `tmailgo.com/login?signup=true`). |
+| `POST /api/auth/login` (atau `/api/v1/token`) | Login ulang ke mailbox tersimpan untuk memperbarui session `token`. |
+| `GET /api/emails/list?recipient={email}` (atau `/api/v1/messages`) | Daftar email masuk terbaru (header `x-mailbox-token`, `Authorization: Bearer`, dan opsional `X-API-Key`). |
+| `GET /api/emails/detail?recipient={email}&id={id}` | Isi lengkap (`body_text` & `body_html`) untuk ekstraksi otomatis kode OTP (4–8 digit) dan link verifikasi (`src/custom_mail/otp.rs`). |
 
-Domain yang ditolak `chat.z.ai` (`EMAIL_DOMAIN_BLOCKED`) dicatat di `data\state.json` dengan masa jeda 1 minggu.
+Domain yang ditolak `chat.z.ai` (`EMAIL_DOMAIN_BLOCKED`) dicatat di `data\state.json` dengan masa jeda 1 minggu. Vault mailbox sementara lokal disimpan terenkripsi di `data\custom-mailboxes.json`.
 
 ### 3.4 Aliyun Captcha Scenes
 - **Auth (`chat.z.ai` signup/signin):** `SceneId = "36qgs6xb"`, `prefix = "no8xfe"`, `region = "sgp"`, mode `embed` (`CHAT_CAPTCHA_SCENE`).
