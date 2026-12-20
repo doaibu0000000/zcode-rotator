@@ -1111,12 +1111,34 @@ pub fn pad_end(s: &str, w: usize) -> String {
     }
 }
 
-fn active_account_cache() -> &'static Mutex<Option<(Instant, Option<SystemTime>, Option<(String, &'static str)>)>> {
-    static A: OnceLock<Mutex<Option<(Instant, Option<SystemTime>, Option<(String, &'static str)>)>>> = OnceLock::new();
+/// Hasil membaca akun aktif dari credentials.json live. `Dikenal` membawa nama
+/// snapshot dan cara cocoknya ("exact" | "fingerprint").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeteksiAktif {
+    Dikenal(String, &'static str),
+    /// File terbaca dan identitas akunnya terdekrip, tetapi tak satu pun
+    /// snapshot cocok: ZCode login dengan akun yang tidak tersimpan di sini.
+    TakTersimpan,
+    /// File live tak bisa dipakai (hilang, rusak, tanpa data akun, atau tak
+    /// terdekrip). Membawa penyebab untuk pesan status.
+    TakTerbaca(String),
+}
+
+fn active_account_cache() -> &'static Mutex<Option<(Instant, Option<SystemTime>, DeteksiAktif)>> {
+    static A: OnceLock<Mutex<Option<(Instant, Option<SystemTime>, DeteksiAktif)>>> = OnceLock::new();
     A.get_or_init(|| Mutex::new(None))
 }
 
 pub fn detect_active_account() -> Option<(String, &'static str)> {
+    match deteksi_aktif() {
+        DeteksiAktif::Dikenal(nama, cara) => Some((nama, cara)),
+        _ => None,
+    }
+}
+
+/// `detect_active_account` yang menjelaskan kenapa akun aktif tidak diketahui:
+/// `TakTersimpan` masih boleh ditinggalkan, `TakTerbaca` tidak.
+pub fn deteksi_aktif() -> DeteksiAktif {
     let cred_path_str = cfg::credentials_path();
     let cred_path = Path::new(&cred_path_str);
     let cur_m = file_mtime(cred_path);
@@ -1128,26 +1150,34 @@ pub fn detect_active_account() -> Option<(String, &'static str)> {
             }
         }
     }
-    let res = (|| -> Option<(String, &'static str)> {
-        let live_raw = std::fs::read_to_string(cred_path).ok()?;
+    let res = (|| -> DeteksiAktif {
+        let live_raw = match std::fs::read_to_string(cred_path) {
+            Ok(raw) => raw,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return DeteksiAktif::TakTerbaca(String::from("filenya tidak ada"));
+            }
+            Err(e) => return DeteksiAktif::TakTerbaca(format!("filenya tidak terbaca: {}", e)),
+        };
+        let live_obj = match parse_credentials(&live_raw) {
+            Ok(o) => o,
+            Err(e) => return DeteksiAktif::TakTerbaca(format!("isinya bukan JSON yang valid ({})", e)),
+        };
         // Jalur cepat O(1): cek akun terakhir yang tercatat di state.json lebih dulu
         if let Some(cur) = load_state().get("currentAccount").and_then(|v| v.as_str()) {
             if let Ok(acc) = load_account(cur) {
                 if acc.raw == live_raw {
-                    return Some((cur.to_string(), "exact"));
+                    return DeteksiAktif::Dikenal(cur.to_string(), "exact");
                 }
-                if let Ok(live_obj) = parse_credentials(&live_raw) {
-                    if let Some(live_id) = account_identity(&live_obj) {
-                        let cur_fp = acc
-                            .meta
-                            .get("fingerprint")
-                            .and_then(|v| v.as_str())
-                            .filter(|s| !s.is_empty())
-                            .map(|s| s.to_string())
-                            .or_else(|| account_identity(&acc.cred_obj).map(|id| id.fingerprint));
-                        if cur_fp.as_deref() == Some(live_id.fingerprint.as_str()) {
-                            return Some((cur.to_string(), "fingerprint"));
-                        }
+                if let Some(live_id) = account_identity(&live_obj) {
+                    let cur_fp = acc
+                        .meta
+                        .get("fingerprint")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_string())
+                        .or_else(|| account_identity(&acc.cred_obj).map(|id| id.fingerprint));
+                    if cur_fp.as_deref() == Some(live_id.fingerprint.as_str()) {
+                        return DeteksiAktif::Dikenal(cur.to_string(), "fingerprint");
                     }
                 }
             }
@@ -1156,12 +1186,14 @@ pub fn detect_active_account() -> Option<(String, &'static str)> {
         for n in &names {
             if let Ok(acc) = load_account(n) {
                 if acc.raw == live_raw {
-                    return Some((n.clone(), "exact"));
+                    return DeteksiAktif::Dikenal(n.clone(), "exact");
                 }
             }
         }
-        let live_obj = parse_credentials(&live_raw).ok()?;
-        let live_identity = account_identity(&live_obj)?;
+        let live_identity = match account_identity(&live_obj) {
+            Some(id) => id,
+            None => return DeteksiAktif::TakTerbaca(alasan_tanpa_identitas(&live_obj)),
+        };
         for n in &names {
             let fp = (|| -> Option<String> {
                 let acc = load_account(n).ok()?;
@@ -1172,13 +1204,24 @@ pub fn detect_active_account() -> Option<(String, &'static str)> {
                 Some(id.fingerprint)
             })();
             if fp.as_deref() == Some(live_identity.fingerprint.as_str()) {
-                return Some((n.clone(), "fingerprint"));
+                return DeteksiAktif::Dikenal(n.clone(), "fingerprint");
             }
         }
-        None
+        DeteksiAktif::TakTersimpan
     })();
     *active_account_cache().lock().unwrap() = Some((Instant::now(), cur_m, res.clone()));
     res
+}
+
+/// Penyebab untuk pesan status: file tanpa data akun dibedakan dari data yang
+/// tak terdekrip di PC ini.
+fn alasan_tanpa_identitas(cred: &Map<String, Value>) -> String {
+    let ada_user_info = cred.keys().any(|k| k.starts_with("oauth:") && k.ends_with(":user_info"));
+    if ada_user_info {
+        String::from("data akun di dalamnya tidak terbaca dengan kunci PC ini")
+    } else {
+        String::from("isinya belum memuat data akun z.ai (biasanya karena ZCode belum login)")
+    }
 }
 
 // ---------- login lock ----------
@@ -1322,5 +1365,13 @@ mod tests {
             "lastBuckets": [ { "name": "GLM-5.4", "percent": 100.0 } ]
         });
         assert_eq!(meta_quota_score(&Some(basi)), None);
+    }
+
+    #[test]
+    fn alasan_tanpa_identitas_membedakan_tanpa_data_dan_tak_terdekrip() {
+        let kosong = serde_json::json!({ "zcodejwttoken": "enc:v1:x" });
+        assert!(alasan_tanpa_identitas(kosong.as_object().unwrap()).contains("belum login"));
+        let ada = serde_json::json!({ "oauth:zai:user_info": "enc:v1:x" });
+        assert!(alasan_tanpa_identitas(ada.as_object().unwrap()).contains("kunci PC"));
     }
 }

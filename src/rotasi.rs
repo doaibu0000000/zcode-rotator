@@ -720,6 +720,25 @@ struct RingkasRotasi {
     di_bawah_ambang: bool,
 }
 
+/// Akun asal pergantian. Ok("") = akun yang login tidak tersimpan (boleh
+/// ditinggal); Err = file live tak terbaca, pergantian ditahan.
+fn asal_rotasi(d: &store::DeteksiAktif) -> Result<String, String> {
+    match d {
+        store::DeteksiAktif::Dikenal(nama, _) => Ok(nama.clone()),
+        store::DeteksiAktif::TakTersimpan => Ok(String::new()),
+        store::DeteksiAktif::TakTerbaca(alasan) => Err(alasan.clone()),
+    }
+}
+
+/// Nama akun asal untuk log dan riwayat: "?" bila akun lamanya tidak tersimpan.
+fn asal_tampil(aktif: &str) -> &str {
+    if aktif.is_empty() {
+        "?"
+    } else {
+        aktif
+    }
+}
+
 /// Penjaga ROTASI_JALAN - pastikan flag lepas di semua jalur keluar.
 struct KunciRotasi;
 impl KunciRotasi {
@@ -820,7 +839,8 @@ fn tandai_meta_habis(nama: &str, model: &str) {
 /// pernah menahan loop_watcher). Bila sinyal putus total, tetap isi
 /// `spare-pool.json` dari cache meta terbaik agar `zr-hook.cjs` selalu siap.
 async fn segarkan_kolam_siaga(s: &Setelan) -> Option<String> {
-    let Some((aktif, _)) = store::detect_active_account() else {
+    // Akun yang login tidak tersimpan: tak ada snapshot yang perlu dikecualikan.
+    let Ok(aktif) = asal_rotasi(&store::deteksi_aktif()) else {
         return None;
     };
     let now = logging::now_ms();
@@ -1040,9 +1060,15 @@ async fn coba_rotasi(status: &Arc<Mutex<Status>>, s: &Setelan, o: &CobaOpsi) -> 
     }
 
     // akun aktif saat ini
-    let Some((aktif, _)) = store::detect_active_account() else {
-        status.lock().unwrap().warning = String::from("akun aktif tidak terbaca dari credentials.json");
-        return Err(String::from("akun aktif tidak terbaca"));
+    let aktif = match asal_rotasi(&store::deteksi_aktif()) {
+        Ok(a) => a,
+        Err(alasan) => {
+            status.lock().unwrap().warning = format!(
+                "credentials.json ZCode tidak terbaca: {}. Rotasi otomatis ditahan sampai file itu bisa dibaca.",
+                alasan
+            );
+            return Err(format!("credentials.json ZCode tidak terbaca: {}", alasan));
+        }
     };
 
     let ambang_eff = if o.mid_stream {
@@ -1128,7 +1154,7 @@ async fn coba_rotasi(status: &Arc<Mutex<Status>>, s: &Setelan, o: &CobaOpsi) -> 
         let k = kandidat.first().unwrap();
         status.lock().unwrap().warning = String::new();
         return Ok(Some(RingkasRotasi {
-            from: aktif,
+            from: asal_tampil(&aktif).to_string(),
             to: k.nama.clone(),
             persen: k.persen,
             di_bawah_ambang: k.persen.map_or(false, |p| p <= ambang_eff),
@@ -1270,7 +1296,7 @@ async fn coba_rotasi(status: &Arc<Mutex<Status>>, s: &Setelan, o: &CobaOpsi) -> 
     // ---- laksanakan pergantian (jalur mode [2]: ganti-langsung, tanpa restart) ----
     logging::log_info_quiet(&format!(
         "[ROTASI] Pergantian: {} -> {} ({}) [{} - {}]",
-        aktif,
+        asal_tampil(&aktif),
         tujuan,
         o.alasan,
         match persen_akhir {
@@ -1285,8 +1311,10 @@ async fn coba_rotasi(status: &Arc<Mutex<Status>>, s: &Setelan, o: &CobaOpsi) -> 
             if o.reaktif {
                 tandai_meta_habis(&aktif, &s.model);
             }
-            catat_ganti(&aktif, &tujuan, &o.alasan, &s.model);
-            push_ditinggal(&aktif, "kuota");
+            catat_ganti(asal_tampil(&aktif), &tujuan, &o.alasan, &s.model);
+            if !aktif.is_empty() {
+                push_ditinggal(&aktif, "kuota");
+            }
             // isi ulang kolam siaga di latar belakang agar switch berikutnya tetap 0ms
             let s_bg = s.clone();
             tokio::spawn(async move {
@@ -1298,7 +1326,7 @@ async fn coba_rotasi(status: &Arc<Mutex<Status>>, s: &Setelan, o: &CobaOpsi) -> 
                 let mut st = status.lock().unwrap();
                 st.last = Some(GantiTerakhir {
                     at_ms: now,
-                    from: aktif.clone(),
+                    from: asal_tampil(&aktif).to_string(),
                     to: tujuan.clone(),
                     reason: o.alasan.clone(),
                     model: s.model.clone(),
@@ -1349,14 +1377,14 @@ async fn coba_rotasi(status: &Arc<Mutex<Status>>, s: &Setelan, o: &CobaOpsi) -> 
                 });
             }
             Ok(Some(RingkasRotasi {
-                from: aktif,
+                from: asal_tampil(&aktif).to_string(),
                 to: tujuan,
                 persen: persen_akhir,
                 di_bawah_ambang: persen_akhir.map_or(false, |p| p <= ambang_eff),
             }))
         }
         Err(e) => {
-            catat_ganti_gagal(&aktif, &tujuan, &o.alasan, &s.model, &e.msg);
+            catat_ganti_gagal(asal_tampil(&aktif), &tujuan, &o.alasan, &s.model, &e.msg);
             logging::log_error(&format!("[ROTASI] Gagal ganti akun ke \"{}\": {}", tujuan, e.msg));
             Err(format!("gagal ganti akun: {}", e.msg))
         }
@@ -2183,6 +2211,14 @@ async fn loop_watcher(mut rx: tokio::sync::watch::Receiver<bool>, status: Arc<Mu
                     st.warning = format!("token akun aktif ditolak server (HTTP {})", http);
                 }
             }
+            // cek_aktif tak bisa menanyakan kuota akun yang tidak tersimpan;
+            // sisa kuotanya tetap dipantau dari log aplikasi (langkah 4).
+            if matches!(store::deteksi_aktif(), store::DeteksiAktif::TakTersimpan) {
+                status.lock().unwrap().warning = format!(
+                    "ZCode login dengan akun yang tidak ada di daftar tersimpan. Rotasi tetap pindah ke akun tersimpan saat sisa kuota {} <={:.0}%.",
+                    s.model, s.threshold_percent
+                );
+            }
             if http == 401 || http == 403 {
                 let _ = coba_rotasi(
                     &status,
@@ -2471,6 +2507,18 @@ mod tests {
 
     fn names(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    // akun login yang tidak tersimpan boleh ditinggal; file yang tak terbaca tidak
+    #[test]
+    fn asal_rotasi_hanya_menahan_bila_file_tak_terbaca() {
+        let dikenal = store::DeteksiAktif::Dikenal(String::from("a"), "exact");
+        assert_eq!(asal_rotasi(&dikenal), Ok(String::from("a")));
+        assert_eq!(asal_rotasi(&store::DeteksiAktif::TakTersimpan), Ok(String::new()));
+        let rusak = store::DeteksiAktif::TakTerbaca(String::from("filenya tidak ada"));
+        assert_eq!(asal_rotasi(&rusak), Err(String::from("filenya tidak ada")));
+        assert_eq!(asal_tampil(""), "?");
+        assert_eq!(asal_tampil("a"), "a");
     }
 
     // persen model dari meta: lastModels dipakai lebih dulu, lastBuckets cadangan
