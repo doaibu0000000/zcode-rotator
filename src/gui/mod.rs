@@ -1,6 +1,7 @@
 // gui/mod.rs — Controller Desktop Slint + Rust (entry run_desktop, shared state & submodul)
 mod handlers_accounts;
 mod handlers_create;
+mod handlers_domain;
 mod handlers_system;
 mod state_sync;
 mod window;
@@ -290,6 +291,7 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
     apply_rotation_logs_to_ui(&app);
     apply_domains_to_ui(&app);
     load_imap_fields_to_ui(&app);
+    apply_mailboxes_to_ui(&app);
 
     {
         let weak_dom = app.as_weak();
@@ -322,7 +324,7 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
         app.set_domain_modal_open(true);
         if let Ok(sub) = std::env::var("ZR_TEST_DOMAIN_TAB") {
             if let Ok(idx) = sub.trim().parse::<i32>() {
-                app.set_domain_modal_tab(idx.clamp(0, 2));
+                app.set_domain_modal_tab(idx.clamp(0, 4));
             }
         }
     }
@@ -409,7 +411,8 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
 
     handlers_system::wire_system_callbacks(&app, &state, &rt);
     handlers_accounts::wire_account_and_rotation_callbacks(&app, &state, &rt);
-    handlers_create::wire_create_and_domain_callbacks(&app, &state, &rt);
+    handlers_create::wire_create_callbacks(&app, &state, &rt);
+    handlers_domain::wire_domain_callbacks(&app, &state, &rt);
 
 
     // ---- Background Live Monitor (ringan, setiap 2 detik) ----
