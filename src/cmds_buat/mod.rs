@@ -5,8 +5,9 @@ mod pipeline;
 #[allow(unused_imports)]
 pub(crate) use domain_block::{
     blocked_mail_domains, blocked_mail_domains_info, clear_blocked_mail_domains,
-    fmt_cooldown_remaining, is_mail_domain_blocked, remember_blocked_mail_domain,
-    soonest_blocked_hint, BLOCKED_DOMAIN_TTL_MS,
+    fmt_cooldown_remaining, is_domain_known_no_plan, is_mail_domain_blocked,
+    record_domain_plan_outcome, remember_blocked_mail_domain, soonest_blocked_hint,
+    BLOCKED_DOMAIN_TTL_MS,
 };
 #[allow(unused_imports)]
 use domain_block::*;
