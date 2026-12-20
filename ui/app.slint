@@ -313,17 +313,18 @@ export component AppWindow inherits Window {
                     padding-right: 0px;
                     alignment: space-between;
 
-                    // Kiri: 1 baris presisi — Logo Rotator (22px) · ZCode Rotator | version ...
+                    // Kiri: 1 baris presisi — Logo Rotator transparan (18px, selaras teks 12px) · ZCode Rotator | version ...
                     HorizontalLayout {
-                        spacing: 8px;
+                        spacing: 7px;
                         alignment: start;
 
                         VerticalLayout {
                             alignment: center;
                             Image {
-                                source: @image-url("assets/zcode.png");
-                                width: 22px;
-                                height: 22px;
+                                source: @image-url("assets/zcode-mark.png");
+                                colorize: Theme.text-primary;
+                                width: 18px;
+                                height: 18px;
                                 image-fit: contain;
                             }
                         }
