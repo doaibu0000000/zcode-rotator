@@ -13,15 +13,13 @@ pub(super) fn wire_domain_callbacks(
         app.on_open_domain_manager(move || {
             if let Some(app) = weak.upgrade() {
                 apply_domains_to_ui(&app);
-                load_imap_fields_to_ui(&app);
+                load_worker_fields_to_ui(&app);
                 apply_mailboxes_to_ui(&app);
                 app.set_mb_domain_dropdown_open(false);
                 app.set_cf_status_text(SharedString::new());
                 app.set_cf_status_kind(0);
                 app.set_worker_status_text(SharedString::new());
                 app.set_worker_status_kind(0);
-                app.set_imap_status_text(SharedString::new());
-                app.set_imap_status_kind(0);
                 app.set_domain_modal_open(true);
             }
             let _ = (&state, &rt);
@@ -205,95 +203,6 @@ pub(super) fn wire_domain_callbacks(
                     format!("{}/{} domain siap dipakai ({} belum terhubung).", ok_cnt, total, total - ok_cnt)
                 };
                 show_toast(w, st, rt2, msg, if ok_cnt == total { 1 } else { 2 });
-            });
-        });
-    }
-    {
-        let weak = app.as_weak();
-        let state = state.clone();
-        let rt = rt.clone();
-        app.on_domain_save_imap(move |host, port_s, user, pass| {
-            let port = port_s.trim().parse::<u16>().unwrap_or(993);
-            match custom_mail::save_imap_settings(host.as_str(), port, user.as_str(), pass.as_str()) {
-                Ok(()) => {
-                    if let Some(app) = weak.upgrade() {
-                        apply_domains_to_ui(&app);
-                        app.set_imap_status_text(SharedString::from("Pengaturan Gmail / email tersimpan."));
-                        app.set_imap_status_kind(1);
-                    }
-                    show_toast(
-                        weak.clone(),
-                        state.clone(),
-                        rt.clone(),
-                        String::from("Pengaturan email berhasil disimpan."),
-                        1,
-                    );
-                }
-                Err(e) => {
-                    if let Some(app) = weak.upgrade() {
-                        app.set_imap_status_text(SharedString::from(&e));
-                        app.set_imap_status_kind(3);
-                    }
-                    show_toast(weak.clone(), state.clone(), rt.clone(), e, 3);
-                }
-            }
-        });
-    }
-    {
-        let weak = app.as_weak();
-        let state = state.clone();
-        let rt = rt.clone();
-        app.on_domain_test_imap(move |host, port_s, user, pass| {
-            let port = port_s.trim().parse::<u16>().unwrap_or(993);
-            let test_cfg = custom_mail::CustomMailConfig {
-                imap_host: host.trim().to_string(),
-                imap_port: port,
-                imap_user: user.trim().to_string(),
-                imap_password: pass.trim().to_string(),
-                ..Default::default()
-            };
-            if let Some(app) = weak.upgrade() {
-                app.set_imap_testing(true);
-                app.set_imap_status_text(SharedString::from("Mengecek koneksi email..."));
-                app.set_imap_status_kind(0);
-            }
-            let w = weak.clone();
-            let st = state.clone();
-            let rt2 = rt.clone();
-            rt.spawn(async move {
-                let res = custom_mail::test_imap_connection(&test_cfg).await;
-                let w_ui = w.clone();
-                match res {
-                    Ok(ok_msg) => {
-                        let _ = custom_mail::save_imap_settings(
-                            &test_cfg.imap_host,
-                            test_cfg.imap_port,
-                            &test_cfg.imap_user,
-                            &test_cfg.imap_password,
-                        );
-                        let ui_msg = ok_msg.clone();
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_ui.upgrade() {
-                                app.set_imap_testing(false);
-                                app.set_imap_status_text(SharedString::from(ui_msg));
-                                app.set_imap_status_kind(1);
-                                apply_domains_to_ui(&app);
-                            }
-                        });
-                        show_toast(w, st, rt2, ok_msg, 1);
-                    }
-                    Err(err_msg) => {
-                        let ui_err = err_msg.clone();
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_ui.upgrade() {
-                                app.set_imap_testing(false);
-                                app.set_imap_status_text(SharedString::from(ui_err));
-                                app.set_imap_status_kind(3);
-                            }
-                        });
-                        show_toast(w, st, rt2, err_msg, 3);
-                    }
-                }
             });
         });
     }

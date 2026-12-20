@@ -79,7 +79,6 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
 
     let active_custom = custom_items.iter().filter(|c| !c.blocked).count();
     let total_custom = custom_items.len();
-    let imap_ok = cfg.imap_ready();
     let worker_ok = cfg.worker_ready();
     let receiver_ok = cfg.custom_ready();
 
@@ -130,7 +129,6 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
         cfg.cf_nameservers.get(1).map(|s| s.as_str()).unwrap_or(""),
     ));
     app.set_worker_configured(worker_ok);
-    app.set_imap_configured(imap_ok);
     app.set_custom_domains(ModelRc::new(VecModel::from(custom_items)));
     app.set_blocked_domains(ModelRc::new(VecModel::from(blocked_items)));
 
@@ -200,7 +198,7 @@ pub(super) fn apply_inbox_messages_to_ui(
     app.set_inbox_status_text(SharedString::from(status));
 }
 
-pub(super) fn load_imap_fields_to_ui(app: &AppWindow) {
+pub(super) fn load_worker_fields_to_ui(app: &AppWindow) {
     let cfg = custom_mail::load_config();
     app.set_cf_api_token(SharedString::from(cfg.cf_api_token.clone()));
     app.set_cf_configured(cfg.cf_ready());
@@ -213,11 +211,6 @@ pub(super) fn load_imap_fields_to_ui(app: &AppWindow) {
     app.set_worker_url(SharedString::from(cfg.worker_url.clone()));
     app.set_worker_api_key(SharedString::from(cfg.worker_api_key.clone()));
     app.set_worker_configured(cfg.worker_ready());
-    app.set_imap_host(SharedString::from(cfg.imap_host.clone()));
-    app.set_imap_port(SharedString::from(cfg.imap_port.to_string()));
-    app.set_imap_user(SharedString::from(cfg.imap_user.clone()));
-    app.set_imap_password(SharedString::from(cfg.imap_password.clone()));
-    app.set_imap_configured(cfg.imap_ready());
 }
 
 pub(super) fn fmt_iso_hhmm(iso: &str) -> String {
