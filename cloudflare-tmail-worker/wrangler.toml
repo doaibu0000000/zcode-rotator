@@ -1,0 +1,18 @@
+name = "zcode-tmail-worker"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Daftar domain Anda yang diarahkan ke Cloudflare Email Routing (dipisah koma)
+DOMAINS = "alamsari.my.id,lapakumah.com"
+RETENTION_DAYS = "7"
+
+# Buat KV Namespace dengan:
+#   npx wrangler kv namespace create TMAIL_KV
+# lalu tempel id hasilnya di bawah ini:
+[[kv_namespaces]]
+binding = "TMAIL_KV"
+id = "GANTI_DENGAN_KV_NAMESPACE_ID"
+
+# (Opsional) Set kunci rahasia agar hanya ZCode Rotator Anda yang bisa akses Worker:
+#   npx wrangler secret put API_KEY
