@@ -290,7 +290,7 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
     apply_rotation_to_ui(&app);
     apply_rotation_logs_to_ui(&app);
     apply_domains_to_ui(&app);
-    load_imap_fields_to_ui(&app);
+    load_worker_fields_to_ui(&app);
     apply_mailboxes_to_ui(&app);
 
     {
@@ -324,7 +324,7 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
         app.set_domain_modal_open(true);
         if let Ok(sub) = std::env::var("ZR_TEST_DOMAIN_TAB") {
             if let Ok(idx) = sub.trim().parse::<i32>() {
-                app.set_domain_modal_tab(idx.clamp(0, 4));
+                app.set_domain_modal_tab(idx.clamp(0, 3));
             }
         }
     }

@@ -92,7 +92,7 @@ export component AppWindow inherits Window {
     in property <int> domain-summary-kind: 0; // 0 = tmailgo, 1 = domain sendiri aktif, 2 = peringatan / jeda
     in property <int> blocked-domain-count: 0;
     in-out property <bool> domain-modal-open: false;
-    in-out property <int> domain-modal-tab: 0; // 0 = Domain Sendiri, 1 = Server Tmail, 2 = Inbox IMAP, 3 = Jeda 1 Minggu
+    in-out property <int> domain-modal-tab: 0; // 0 = Domain, 1 = Kotak Masuk, 2 = Koneksi, 3 = Diblokir
     in property <int> domain-mode: 0;          // 0 = CustomFirst, 1 = CustomOnly, 2 = Combined, 3 = TmailOnly
     in-out property <string> domain-input: "";
     in property <[CustomDomainItem]> custom-domains;
@@ -112,15 +112,6 @@ export component AppWindow inherits Window {
     in property <string> worker-status-text: "";
     in property <int> worker-status-kind: 0;
     in-out property <bool> worker-guide-open: false;
-    in-out property <string> imap-host: "imap.gmail.com";
-    in-out property <string> imap-port: "993";
-    in-out property <string> imap-user: "";
-    in-out property <string> imap-password: "";
-    in property <bool> imap-configured: false;
-    in property <bool> imap-testing: false;
-    in property <string> imap-status-text: "";
-    in property <int> imap-status-kind: 0;     // 0 = info, 1 = ok, 2 = warn, 3 = err
-    in-out property <bool> imap-guide-open: false;
     in-out property <string> mb-username: "";
     in-out property <string> mb-selected-domain: "";
     in-out property <string> mb-password: "";
@@ -232,8 +223,6 @@ export component AppWindow inherits Window {
     callback domain-test-worker(string, string);
     callback domain-export-worker();
     callback domain-copy-worker-code();
-    callback domain-save-imap(string, string, string, string);
-    callback domain-test-imap(string, string, string, string);
     callback domain-refresh();
     callback mb-generate-password();
     callback mb-create-custom(string, string, string);
@@ -837,15 +826,6 @@ export component AppWindow inherits Window {
         worker-status-text: root.worker-status-text;
         worker-status-kind: root.worker-status-kind;
         worker-guide-open <=> root.worker-guide-open;
-        imap-host <=> root.imap-host;
-        imap-port <=> root.imap-port;
-        imap-user <=> root.imap-user;
-        imap-password <=> root.imap-password;
-        imap-configured: root.imap-configured;
-        imap-testing: root.imap-testing;
-        imap-status-text: root.imap-status-text;
-        imap-status-kind: root.imap-status-kind;
-        imap-guide-open <=> root.imap-guide-open;
         mb-username <=> root.mb-username;
         mb-selected-domain <=> root.mb-selected-domain;
         mb-password <=> root.mb-password;
@@ -868,8 +848,6 @@ export component AppWindow inherits Window {
         domain-test-worker(u, k) => { root.domain-test-worker(u, k); }
         domain-export-worker => { root.domain-export-worker(); }
         domain-copy-worker-code => { root.domain-copy-worker-code(); }
-        domain-save-imap(h, p, u, pw) => { root.domain-save-imap(h, p, u, pw); }
-        domain-test-imap(h, p, u, pw) => { root.domain-test-imap(h, p, u, pw); }
         domain-refresh => { root.domain-refresh(); }
         mb-generate-password => { root.mb-generate-password(); }
         mb-create-custom(u, d, p) => { root.mb-create-custom(u, d, p); }

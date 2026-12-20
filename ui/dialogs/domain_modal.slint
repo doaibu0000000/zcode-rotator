@@ -8,7 +8,7 @@ import { DomainOtpTab } from "domain_otp_tab.slint";
 
 export component DomainManagerModal inherits Rectangle {
     in-out property <bool> domain-modal-open: false;
-    in-out property <int> domain-modal-tab: 0; // 0 = Domain Sendiri, 1 = Email & OTP, 2 = Server Tmail, 3 = Inbox IMAP, 4 = Jeda 1 Minggu
+    in-out property <int> domain-modal-tab: 0; // 0 = Domain, 1 = Kotak Masuk, 2 = Koneksi, 3 = Diblokir
     in property <int> domain-mode: 0;
     in-out property <string> domain-input: "";
     in property <[CustomDomainItem]> custom-domains;
@@ -28,15 +28,6 @@ export component DomainManagerModal inherits Rectangle {
     in property <string> worker-status-text: "";
     in property <int> worker-status-kind: 0;
     in-out property <bool> worker-guide-open: false;
-    in-out property <string> imap-host: "imap.gmail.com";
-    in-out property <string> imap-port: "993";
-    in-out property <string> imap-user: "";
-    in-out property <string> imap-password: "";
-    in property <bool> imap-configured: false;
-    in property <bool> imap-testing: false;
-    in property <string> imap-status-text: "";
-    in property <int> imap-status-kind: 0;
-    in-out property <bool> imap-guide-open: false;
     in-out property <string> mb-username: "";
     in-out property <string> mb-selected-domain: "";
     in-out property <string> mb-password: "";
@@ -60,8 +51,6 @@ export component DomainManagerModal inherits Rectangle {
     callback domain-test-worker(string, string);
     callback domain-export-worker();
     callback domain-copy-worker-code();
-    callback domain-save-imap(string, string, string, string);
-    callback domain-test-imap(string, string, string, string);
     callback domain-refresh();
     callback mb-generate-password();
     callback mb-create-custom(string, string, string);
@@ -301,53 +290,7 @@ export component DomainManagerModal inherits Rectangle {
                         }
                     }
 
-                    // Tab 3: Inbox IMAP
-                    Rectangle {
-                        horizontal-stretch: 0;
-                        vertical-stretch: 0;
-
-                        HorizontalLayout {
-                            padding-left: 2px;
-                            padding-right: 2px;
-                            spacing: 6px;
-                            alignment: center;
-
-                            Text {
-                                text: "Pakai Gmail";
-                                color: root.domain-modal-tab == 3 ? Theme.text-primary : (tab1-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-                                font-size: 13px;
-                                font-weight: root.domain-modal-tab == 3 ? 600 : 500;
-                                vertical-alignment: center;
-                            }
-
-                            if root.imap-configured: VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 6px;
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: Theme.emerald;
-                                }
-                            }
-                        }
-
-                        if root.domain-modal-tab == 3: Rectangle {
-                            y: parent.height - 2px;
-                            height: 2px;
-                            width: 100%;
-                            background: Theme.accent;
-                        }
-
-                        tab1-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                FocusBridge.clear-seq += 1;
-                                root.domain-modal-tab = 3;
-                            }
-                        }
-                    }
-
-                    // Tab 4: Jeda 1 Minggu
+                    // Tab 3: Diblokir
                     Rectangle {
                         horizontal-stretch: 0;
                         vertical-stretch: 0;
@@ -360,9 +303,9 @@ export component DomainManagerModal inherits Rectangle {
 
                             Text {
                                 text: "Diblokir";
-                                color: root.domain-modal-tab == 4 ? Theme.text-primary : (tab2-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                color: root.domain-modal-tab == 3 ? Theme.text-primary : (tab2-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
-                                font-weight: root.domain-modal-tab == 4 ? 600 : 500;
+                                font-weight: root.domain-modal-tab == 3 ? 600 : 500;
                                 vertical-alignment: center;
                             }
 
@@ -375,7 +318,7 @@ export component DomainManagerModal inherits Rectangle {
                             }
                         }
 
-                        if root.domain-modal-tab == 4: Rectangle {
+                        if root.domain-modal-tab == 3: Rectangle {
                             y: parent.height - 2px;
                             height: 2px;
                             width: 100%;
@@ -386,7 +329,7 @@ export component DomainManagerModal inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 FocusBridge.clear-seq += 1;
-                                root.domain-modal-tab = 4;
+                                root.domain-modal-tab = 3;
                                 root.domain-refresh();
                             }
                         }
@@ -534,8 +477,8 @@ export component DomainManagerModal inherits Rectangle {
                     }
                 }
 
-                // Pemberitahuan bila belum ada penerima email (Server Tmail Cloudflare atau IMAP)
-                if root.custom-domains.length > 0 && !root.worker-configured && !root.imap-configured && root.domain-mode != 3: Rectangle {
+                // Pemberitahuan bila penerima email belum terhubung
+                if root.custom-domains.length > 0 && !root.worker-configured && root.domain-mode != 3: Rectangle {
                     border-radius: Theme.radius-sm;
                     background: #2E251A;
                     border-width: 1px;
@@ -559,21 +502,11 @@ export component DomainManagerModal inherits Rectangle {
                             wrap: word-wrap;
                         }
 
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: center;
-                            ActionButton {
-                                text: "Hubungkan";
-                                compact: true;
-                                variant: "accent-soft";
-                                clicked => { root.domain-modal-tab = 2; }
-                            }
-                            ActionButton {
-                                text: "Pakai Gmail";
-                                compact: true;
-                                variant: "ghost";
-                                clicked => { root.domain-modal-tab = 3; }
-                            }
+                        ActionButton {
+                            text: "Hubungkan";
+                            compact: true;
+                            variant: "accent-soft";
+                            clicked => { root.domain-modal-tab = 2; }
                         }
                     }
                 }
@@ -764,7 +697,7 @@ export component DomainManagerModal inherits Rectangle {
             if root.domain-modal-tab == 1: DomainOtpTab {
                 vertical-stretch: 1;
                 custom-domains: root.custom-domains;
-                receiver-ready: root.worker-configured || root.imap-configured;
+                receiver-ready: root.worker-configured;
                 mb-username <=> root.mb-username;
                 mb-selected-domain <=> root.mb-selected-domain;
                 mb-password <=> root.mb-password;
@@ -813,385 +746,8 @@ export component DomainManagerModal inherits Rectangle {
                 copy-worker-code => { root.domain-copy-worker-code(); }
             }
 
-            // ==================== TAB 3: INBOX IMAP ====================
-            if root.domain-modal-tab == 3: Flickable {
-                vertical-stretch: 1;
-                content-width: self.width;
-                content-height: Math.max(self.height, imap-form-body.height);
-
-                imap-form-body := VerticalLayout {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                    height: self.preferred-height;
-                    padding-top: 16px;
-                    padding-bottom: 18px;
-                    padding-left: 20px;
-                    padding-right: 20px;
-                    spacing: 14px;
-
-                    // Bagian 1: Server IMAP + Preset Ringkas
-                    VerticalLayout {
-                        spacing: 8px;
-
-                        HorizontalLayout {
-                            alignment: space-between;
-                            spacing: 8px;
-
-                            VerticalLayout {
-                                alignment: center;
-                                Text {
-                                    text: "Layanan Email";
-                                    color: Theme.text-secondary;
-                                    font-size: 12px;
-                                    font-weight: 600;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                alignment: end;
-                                spacing: 6px;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    Text {
-                                        text: "Pilih:";
-                                        color: Theme.text-muted;
-                                        font-size: 11.5px;
-                                    }
-                                }
-
-                                for preset in [
-                                    { label: "Gmail", host: "imap.gmail.com" },
-                                    { label: "Zoho", host: "imap.zoho.com" },
-                                    { label: "Outlook", host: "outlook.office365.com" },
-                                ]: Rectangle {
-                                    height: 26px;
-                                    horizontal-stretch: 0;
-                                    border-radius: Theme.radius-xs;
-                                    background: root.imap-host == preset.host ? #1B3538 : (pr-ta.has-hover ? Theme.bg-hover : #252528);
-                                    border-width: 1px;
-                                    border-color: root.imap-host == preset.host ? #00C1CD : Theme.border-default;
-                                    animate background { duration: 90ms; }
-
-                                    pr-ta := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => {
-                                            FocusBridge.clear-seq += 1;
-                                            root.imap-host = preset.host;
-                                            root.imap-port = "993";
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 10px;
-                                        padding-right: 10px;
-                                        alignment: center;
-                                        Text {
-                                            text: preset.label;
-                                            color: root.imap-host == preset.host ? #5EEBF4 : Theme.text-secondary;
-                                            font-size: 12px;
-                                            font-weight: root.imap-host == preset.host ? 600 : 500;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 12px;
-
-                            VerticalLayout {
-                                horizontal-stretch: 3;
-                                spacing: 6px;
-                                Text {
-                                    text: "Alamat Server";
-                                    color: Theme.text-secondary;
-                                    font-size: 12px;
-                                    font-weight: 500;
-                                }
-                                TextField {
-                                    placeholder: "imap.gmail.com";
-                                    text <=> root.imap-host;
-                                }
-                            }
-
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 6px;
-                                Text {
-                                    text: "Port";
-                                    color: Theme.text-secondary;
-                                    font-size: 12px;
-                                    font-weight: 500;
-                                }
-                                TextField {
-                                    placeholder: "993";
-                                    text <=> root.imap-port;
-                                }
-                            }
-                        }
-                    }
-
-                    // Bagian 2: Akun Email Penerima
-                    HorizontalLayout {
-                        spacing: 12px;
-
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 6px;
-                            Text {
-                                text: "Alamat Email";
-                                color: Theme.text-secondary;
-                                font-size: 12px;
-                                font-weight: 500;
-                            }
-                            TextField {
-                                placeholder: "namaanda@gmail.com";
-                                text <=> root.imap-user;
-                            }
-                        }
-
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 6px;
-                            Text {
-                                text: "Sandi Aplikasi (16 huruf)";
-                                color: Theme.text-secondary;
-                                font-size: 12px;
-                                font-weight: 500;
-                            }
-                            TextField {
-                                placeholder: "Sandi Aplikasi dari pengaturan Google";
-                                secret: true;
-                                text <=> root.imap-password;
-                            }
-                        }
-                    }
-
-                    // Bagian 3: Tombol Aksi
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 10px;
-
-                        ActionButton {
-                            min-width: 136px;
-                            text: root.imap-testing ? "Mengecek..." : "Cek Koneksi";
-                            icon: "refresh";
-                            variant: "secondary";
-                            enabled: !root.imap-testing;
-                            clicked => {
-                                root.domain-test-imap(root.imap-host, root.imap-port, root.imap-user, root.imap-password);
-                            }
-                        }
-
-                        ActionButton {
-                            min-width: 136px;
-                            text: "Simpan";
-                            icon: "check";
-                            variant: "primary";
-                            enabled: !root.imap-testing;
-                            clicked => {
-                                root.domain-save-imap(root.imap-host, root.imap-port, root.imap-user, root.imap-password);
-                            }
-                        }
-                    }
-
-                    // Status Uji / Simpan IMAP (baris terpisah agar rapi dan mudah dibaca)
-                    if root.imap-status-text != "": Rectangle {
-                        border-radius: Theme.radius-sm;
-                        background: root.imap-status-kind == 1 ? #1A2E26 :
-                            root.imap-status-kind == 2 ? #2E251A :
-                            root.imap-status-kind == 3 ? #2E1D1E : #262629;
-                        border-width: 1px;
-                        border-color: root.imap-status-kind == 1 ? Theme.emerald-border :
-                            root.imap-status-kind == 2 ? Theme.amber-border :
-                            root.imap-status-kind == 3 ? Theme.rose-border : Theme.border-default;
-
-                        HorizontalLayout {
-                            padding-top: 9px;
-                            padding-bottom: 9px;
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            spacing: 8px;
-                            alignment: start;
-
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 6px;
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: root.imap-status-kind == 1 ? Theme.emerald :
-                                        root.imap-status-kind == 2 ? Theme.amber :
-                                        root.imap-status-kind == 3 ? Theme.rose : Theme.text-secondary;
-                                }
-                            }
-
-                            Text {
-                                text: root.imap-status-text;
-                                color: root.imap-status-kind == 1 ? Theme.emerald :
-                                    root.imap-status-kind == 2 ? Theme.amber :
-                                    root.imap-status-kind == 3 ? #F07875 : Theme.text-secondary;
-                                font-size: 12px;
-                                font-weight: 500;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                wrap: word-wrap;
-                            }
-                        }
-                    }
-
-                    // Bagian 4: Panduan DNS & App Password (lipat agar form tetap lega)
-                    Rectangle {
-                        border-radius: Theme.radius-md;
-                        background: #232326;
-                        border-width: 1px;
-                        border-color: Theme.border-subtle;
-                        clip: true;
-
-                        VerticalLayout {
-                            spacing: 0px;
-
-                            Rectangle {
-                                height: 42px;
-                                background: guide-ta.has-hover ? #2C2C30 : transparent;
-                                animate background { duration: 90ms; }
-
-                                guide-ta := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        FocusBridge.clear-seq += 1;
-                                        root.imap-guide-open = !root.imap-guide-open;
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    padding-left: 14px;
-                                    padding-right: 14px;
-                                    spacing: 10px;
-                                    alignment: space-between;
-
-                                    Text {
-                                        text: "Cara menghubungkan dengan Gmail (opsional)";
-                                        color: Theme.text-primary;
-                                        font-size: 12.5px;
-                                        font-weight: 600;
-                                        vertical-alignment: center;
-                                    }
-
-                                    HorizontalLayout {
-                                        alignment: end;
-                                        spacing: 6px;
-
-                                        Text {
-                                            text: root.imap-guide-open ? "Sembunyikan" : "Lihat panduan";
-                                            color: Theme.text-muted;
-                                            font-size: 11.5px;
-                                            vertical-alignment: center;
-                                        }
-
-                                        VerticalLayout {
-                                            alignment: center;
-                                            Icon {
-                                                name: root.imap-guide-open ? "chevron-down" : "chevron-right";
-                                                size: 13px;
-                                                color: Theme.text-muted;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if root.imap-guide-open: Rectangle {
-                                height: 1px;
-                                background: Theme.border-subtle;
-                            }
-
-                            if root.imap-guide-open: VerticalLayout {
-                                padding: 14px;
-                                spacing: 14px;
-
-                                // Langkah 1: DNS Domain (tabel ringkas, mudah dipindai)
-                                VerticalLayout {
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: "1. Record DNS di Rumahweb (gratis tanpa hosting)";
-                                        color: Theme.text-primary;
-                                        font-size: 12px;
-                                        font-weight: 600;
-                                    }
-
-                                    Rectangle {
-                                        border-radius: Theme.radius-sm;
-                                        background: Theme.bg-input;
-                                        border-width: 1px;
-                                        border-color: Theme.border-subtle;
-
-                                        VerticalLayout {
-                                            padding-top: 10px;
-                                            padding-bottom: 10px;
-                                            padding-left: 12px;
-                                            padding-right: 12px;
-                                            spacing: 6px;
-
-                                            HorizontalLayout {
-                                                spacing: 10px;
-                                                Text { text: "MX"; width: 38px; color: #5EEBF4; font-size: 11.5px; font-weight: 700; font-family: "Consolas"; }
-                                                Text { text: "10"; width: 24px; color: Theme.text-muted; font-size: 11.5px; font-family: "Consolas"; }
-                                                Text { text: "mx1.forwardemail.net"; color: Theme.text-primary; font-size: 12px; font-family: "Consolas"; horizontal-stretch: 1; }
-                                            }
-                                            HorizontalLayout {
-                                                spacing: 10px;
-                                                Text { text: "MX"; width: 38px; color: #5EEBF4; font-size: 11.5px; font-weight: 700; font-family: "Consolas"; }
-                                                Text { text: "20"; width: 24px; color: Theme.text-muted; font-size: 11.5px; font-family: "Consolas"; }
-                                                Text { text: "mx2.forwardemail.net"; color: Theme.text-primary; font-size: 12px; font-family: "Consolas"; horizontal-stretch: 1; }
-                                            }
-                                            HorizontalLayout {
-                                                spacing: 10px;
-                                                Text { text: "TXT"; width: 38px; color: #5EEBF4; font-size: 11.5px; font-weight: 700; font-family: "Consolas"; }
-                                                Text { text: ""; width: 24px; }
-                                                Text { text: "forward-email=emailanda@gmail.com"; color: Theme.text-primary; font-size: 12px; font-family: "Consolas"; horizontal-stretch: 1; wrap: word-wrap; }
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        text: "Alternatif: aktifkan Cloudflare Email Routing (Catch-All ke Gmail) pada tiap domain.";
-                                        color: Theme.text-muted;
-                                        font-size: 12px;
-                                        wrap: word-wrap;
-                                    }
-                                }
-
-                                // Langkah 2: App Password Gmail
-                                VerticalLayout {
-                                    spacing: 4px;
-
-                                    Text {
-                                        text: "2. Buat App Password Gmail";
-                                        color: Theme.text-primary;
-                                        font-size: 12px;
-                                        font-weight: 600;
-                                    }
-
-                                    Text {
-                                        text: "Aktifkan verifikasi 2 langkah (2FA) di akun Google, buat App Password 16 huruf, lalu isi kolom di atas dan klik Tes Koneksi.";
-                                        color: Theme.text-secondary;
-                                        font-size: 12px;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ==================== TAB 4: JEDA 1 MINGGU ====================
-            if root.domain-modal-tab == 4: VerticalLayout {
+            // ==================== TAB 3: DIBLOKIR ====================
+            if root.domain-modal-tab == 3: VerticalLayout {
                 vertical-stretch: 1;
                 padding-top: 16px;
                 padding-bottom: 18px;
