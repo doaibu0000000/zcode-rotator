@@ -1007,6 +1007,65 @@ fn extract_icon(src: &str) -> Option<(isize, isize)> {
     Some((big.0 as isize, small.0 as isize))
 }
 
+#[cfg(windows)]
+fn resolved_app_icon_handles() -> Option<&'static (String, isize, isize)> {
+    static CACHED: std::sync::OnceLock<Option<(String, isize, isize)>> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let exe = cfg::exe_path().to_string_lossy().to_string();
+            if let Some((big, small)) = extract_icon(&exe) {
+                return Some((exe, big, small));
+            }
+            let ico = cfg::app_dir().join("zcode.ico");
+            if ico.exists() {
+                let s = ico.to_string_lossy().to_string();
+                if let Some((big, small)) = extract_icon(&s) {
+                    return Some((s, big, small));
+                }
+            }
+            None
+        })
+        .as_ref()
+}
+
+/// Pasang ikon aplikasi (`zr.exe` tertanam / `zcode.ico`) ke jendela Win32
+/// mana pun (termasuk jendela desktop Slint) agar tombol taskbar dan Alt+Tab
+/// selalu menampilkan logo terbaru, bukan ikon cache lama.
+#[cfg(windows)]
+pub fn apply_window_icon(hwnd: windows::Win32::Foundation::HWND) {
+    let Some((src, big, small)) = resolved_app_icon_handles() else {
+        return;
+    };
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let _ = SendMessageW(
+            hwnd,
+            WM_SETICON,
+            windows::Win32::Foundation::WPARAM(1),
+            windows::Win32::Foundation::LPARAM(*big),
+        );
+        let _ = SendMessageW(
+            hwnd,
+            WM_SETICON,
+            windows::Win32::Foundation::WPARAM(0),
+            windows::Win32::Foundation::LPARAM(*small),
+        );
+        let _ = SetClassLongPtrW(hwnd, GCLP_HICON, *big);
+        let _ = SetClassLongPtrW(hwnd, GCLP_HICONSM, *small);
+
+        if let Ok(store) = windows::Win32::UI::Shell::PropertiesSystem::SHGetPropertyStoreForWindow::<
+            _,
+            windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore,
+        >(hwnd)
+        {
+            let _ = set_prop(&store, 5, "ZCode.Rotator"); // System.AppUserModel.ID
+            let _ = set_prop(&store, 3, &format!("{},0", src)); // System.AppUserModel.RelaunchIconResource
+            let _ = set_prop(&store, 4, "ZCode Rotator"); // System.AppUserModel.RelaunchDisplayNameResource
+            let _ = store.Commit();
+        }
+    }
+}
+
 /// Pasang logo ZCode pada jendela console tool (WM_SETICON + property store
 /// System.AppUserModel.* â€” Commit() memicu shell membangun ulang tombol
 /// taskbar dengan ICON_BIG jendela). Diulang tiap 500ms hingga 15 detik,
@@ -1120,6 +1179,19 @@ fn desktop_dir() -> Option<PathBuf> {
     }
 }
 
+#[cfg(windows)]
+fn refresh_windows_icon_cache() {
+    use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+    unsafe {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
+    let _ = std::process::Command::new("ie4uinit.exe")
+        .arg("-show")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
 /// Buat/perbaiki shortcut "ZCode Rotator" di Desktop (menunjuk zr.exe dengan
 /// logo zcode.ico, TANPA admin â€” lihat catatan di clear_run_as_admin_flag).
 /// Ok((path, created_fresh)) â€” created_fresh=false berarti sudah pas sebelumnya.
@@ -1138,30 +1210,85 @@ pub fn install_desktop_shortcut() -> Result<(String, bool), String> {
             let folder = cfg::app_dir();
             let exe_path = cfg::exe_path();
             let ico_path = folder.join("zcode.ico");
+            let icon_target = if extract_icon(&exe_path.to_string_lossy()).is_some() {
+                exe_path.clone()
+            } else if ico_path.exists() {
+                ico_path.clone()
+            } else {
+                exe_path.clone()
+            };
             let desktop = desktop_dir().ok_or_else(|| String::from("folder Desktop tidak ditemukan"))?;
             let lnk_path = desktop.join("ZCode Rotator.lnk");
 
-            // sudah ada & menunjuk dengan benar? lewati pembuatan ulang.
+            let file_newer_than = |src: &std::path::Path, dst: &std::path::Path| -> bool {
+                let Ok(sm) = std::fs::metadata(src).and_then(|m| m.modified()) else {
+                    return false;
+                };
+                let Ok(dm) = std::fs::metadata(dst).and_then(|m| m.modified()) else {
+                    return true;
+                };
+                sm > dm
+            };
+
+            let mut refreshed_pinned = false;
+            if let Ok(appdata) = std::env::var("APPDATA") {
+                let pinned = PathBuf::from(appdata)
+                    .join("Microsoft")
+                    .join("Internet Explorer")
+                    .join("Quick Launch")
+                    .join("User Pinned")
+                    .join("TaskBar")
+                    .join("ZCode Rotator.lnk");
+                if pinned.exists() {
+                    let needs_pinned_refresh = match read_shortcut(&pinned) {
+                        Ok((tp, il)) if tp.eq_ignore_ascii_case(&exe_path.to_string_lossy()) => {
+                            !il.eq_ignore_ascii_case(&icon_target.to_string_lossy())
+                                || file_newer_than(&icon_target, &pinned)
+                                || file_newer_than(&exe_path, &pinned)
+                        }
+                        _ => false,
+                    };
+                    if needs_pinned_refresh {
+                        if let Ok(sl) = CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER) {
+                            if let Ok(pf) = sl.cast::<IPersistFile>() {
+                                let pw = encode_wide(&pinned.to_string_lossy());
+                                if pf
+                                    .Load(PCWSTR::from_raw(pw.as_ptr()), windows::Win32::System::Com::STGM_READWRITE)
+                                    .is_ok()
+                                {
+                                    let _ = sl.SetIconLocation(&windows::core::HSTRING::from(icon_target.to_string_lossy().as_ref()), 0);
+                                    if pf.Save(PCWSTR::from_raw(pw.as_ptr()), windows::Win32::Foundation::FALSE).is_ok() {
+                                        refreshed_pinned = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // sudah ada & menunjuk dengan benar & lebih baru dari ikon/exe? lewati pembuatan ulang.
             // Pemeriksaan ikon PERSIS: shortcut lama buatan tool pernah menyimpan
             // path "zcode.ico,0" (file tanda kutip palsu) yang membuat ikon shortcut
-            // selalu blank â€” varian itu harus dianggap salah dan dibuat ulang.
+            // selalu blank — varian itu harus dianggap salah dan dibuat ulang.
             if lnk_path.exists() {
                 if let Ok((tp, il)) = read_shortcut(&lnk_path) {
-                    if tp == exe_path.to_string_lossy() && il == ico_path.to_string_lossy().to_string() {
+                    let same_target = tp == exe_path.to_string_lossy()
+                        && il == icon_target.to_string_lossy().to_string();
+                    let stale_icon = file_newer_than(&icon_target, &lnk_path)
+                        || file_newer_than(&exe_path, &lnk_path);
+                    if same_target && !stale_icon {
                         clear_run_as_admin_flag(&lnk_path); // pastikan flag admin TIDAK terpasang
-                        return Ok((lnk_path.to_string_lossy().to_string(), false));
+                        if refreshed_pinned {
+                            refresh_windows_icon_cache();
+                        }
+                        return Ok((lnk_path.to_string_lossy().to_string(), refreshed_pinned));
                     }
                 }
             }
 
             if !exe_path.exists() {
                 return Err(format!("zr.exe tidak ditemukan: {}", exe_path.display()));
-            }
-            if !ico_path.exists() {
-                return Err(format!(
-                    "zcode.ico tidak ditemukan: {} (harus ikut di folder)",
-                    ico_path.display()
-                ));
             }
 
             let shell_link: IShellLinkW =
@@ -1176,7 +1303,7 @@ pub fn install_desktop_shortcut() -> Result<(String, bool), String> {
                 // SetIconLocation menerima path file SAJA; indeks ikon adalah
                 // argumen kedua. Menambahkan ",0" ke path membuat shell mencari
                 // file "zcode.ico,0" yang tidak ada -> ikon shortcut blank.
-                .SetIconLocation(&h(&ico_path.to_string_lossy()), 0)
+                .SetIconLocation(&h(&icon_target.to_string_lossy()), 0)
                 .map_err(|e| e.to_string())?;
             shell_link
                 .SetDescription(&h("ZCode Rotator - Ganti Akun Otomatis"))
@@ -1189,11 +1316,7 @@ pub fn install_desktop_shortcut() -> Result<(String, bool), String> {
             clear_run_as_admin_flag(&lnk_path);
 
             // segarkan cache ikon Windows supaya logo langsung tampil tanpa log off
-            let _ = std::process::Command::new("ie4uinit.exe")
-                .arg("-show")
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
+            refresh_windows_icon_cache();
 
             Ok((lnk_path.to_string_lossy().to_string(), true))
         }

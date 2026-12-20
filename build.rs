@@ -17,6 +17,8 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
+    println!("cargo:rerun-if-changed=zcode.ico");
+    println!("cargo:rerun-if-changed=ui/assets/zcode.png");
     compile_slint_ui();
     if std::env::var("CARGO_CFG_WINDOWS").is_err() {
         return;
@@ -72,7 +74,7 @@ fn main() {
         let mut icon_src = String::from("zcode.ico");
         if let Ok(home) = std::env::var("USERPROFILE") {
             let staged_dir = Path::new(&home).join(".zr-build").join("icon-stage");
-            if staged_dir.parent().map(|p| p.exists()).unwrap_or(false) || std::fs::create_dir_all(&staged_dir).is_ok() {
+            if std::fs::create_dir_all(&staged_dir).is_ok() {
                 let staged = staged_dir.join("zcode.ico");
                 if std::fs::copy(ico, &staged).is_ok() {
                     icon_src = staged.to_string_lossy().to_string();

@@ -1171,6 +1171,7 @@ fn spawn_check_ip(weak: Weak<AppWindow>, state: Arc<Mutex<SharedState>>, rt: tok
 #[cfg(windows)]
 fn enable_windows_dark_titlebar() {
     use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
     use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
 
@@ -1197,11 +1198,15 @@ fn enable_windows_dark_titlebar() {
             let _ = DwmSetWindowAttribute(hwnd, 33, &round_pref as *const i32 as *const core::ffi::c_void, 4);
             let border_bgr: u32 = 0x0032_2E2E; // #2E2E32
             let _ = DwmSetWindowAttribute(hwnd, 34, &border_bgr as *const u32 as *const core::ffi::c_void, 4);
+            winutil::apply_window_icon(hwnd);
         }
         BOOL(1)
     }
 
     std::thread::spawn(|| {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
         for _ in 0..12 {
             std::thread::sleep(Duration::from_millis(80));
             unsafe {
