@@ -44,37 +44,38 @@ ZCode Rotator/
 
 ---
 
-## 2. Peta Modul `src/`
+## 2. Peta Modul `src/` & `ui/` (Modular)
 
-| Modul | Fokus Utama | Simbol / Fungsi Penting |
+| Modul / Folder | Submodul | Fokus Utama |
 |---|---|---|
-| `src/main.rs` | Entry GUI Slint & CLI, dispatch subcommand, `#![windows_subsystem = "windows"]` | `main()`, `run()`, `finish()`, `HELP_TEMPLATE` |
-| `src/gui` | Controller aplikasi desktop Slint + Rust (7 tab, modal, toast, live log, prompt hook) | `run_desktop()`, `AppWindow` |
-| `src/menu.rs` | Menu interaktif console klasik (`zr cli` / `zr menu-cli`), kontrol rotasi | `cmd_menu()`, `draw_menu()` |
-| `src/cfg.rs` | Load `config.json` (tahan BOM), path `data/`, migrasi 1x | `cfg()`, `store_dir()`, `accounts_dir()`, `zcode_data_home()`, `migrate_store_once()` |
-| `src/net` | HTTP client (`zr-net`), deteksi otomatis `app_version`, header billing, DoH pinning, proxy relay, `netcek` | `zcode_app_version()`, `zcode_balance_url()`, `balance_headers_spec_with_mid()`, `fetch_account_balance_*()`, `smart_fetch()` |
-| `src/flows` | OAuth CLI (`zcode.z.ai`), Auth API (`chat.z.ai`, `token_v2`), tukar token bisnis (`api.z.ai`), API `tmailgo.com` | `signup_with_captcha()`, `signin_with_captcha()`, `chat_zai_refresh_token()`, `init_cli_flow()`, `build_credentials_from_oauth()`, `tmail_*()` |
-| `src/cmds_buat.rs` | Buat akun otomatis (paralel hingga 5 slot IP manual / proxy), cek status Start Plan | `cmd_buat()`, `signup_phase()`, `finalize_phase()`, `blocked_mail_domains()` |
-| `src/cmds_klaim.rs` | Klaim Start Plan via API + Aliyun captcha window lokal + background watcher | `fetch_zcode_client_configs()`, `fetch_claim_preview_with_mid()`, `claim_plan_via_api_with_mid()`, `spawn_claim_watcher()` |
-| `src/cmds_basic.rs` | `capture`, `hapus`, `list`, `switch`, `export`, `import`, `diag` | `cmd_list()`, `cmd_switch()`, `cmd_export()`, `cmd_import()` |
-| `src/cmds_login.rs` | `login` terbantu (CDP), `add`, `addmail`, `refresh` | `cmd_login()`, `cmd_refresh()`, `cmd_add_mail()` |
-| `src/cmds_referral.rs` | Referral bind-code, `--daftar`, `--status`, scene captcha auth | `CHAT_CAPTCHA_SCENE` (`36qgs6xb`), `cmd_referral()`, `post_claim_onboarding()` |
-| `src/cmds_proxy.rs` | Pool proxy Webshare (`proxy.json`), cooldown 24 jam (`proxy-usage.json`) | `load_pool()`, `pick_ready_from()`, `mark_proxy_used()` |
-| `src/custom_mail.rs` | Multi-domain sendiri + receiver IMAP catch-all (TLS) untuk verifikasi email | `load_config()`, `check_domain_mx()`, `test_imap_connection()` |
-| `src/integrasi` | Katalog MCP Server, CLI, Skills, auto-installer runtime & pengecek update GitHub | `katalog()`, `install()`, `uninstall()`, `cek_update()` |
-| `src/subagents.rs` | Sinkronisasi konfigurasi subagents ZCode (`AGENTS.md` & builtin overrides) | `load_builtins()`, `set_builtin_model()` |
-| `src/device.rs` | Fingerprint per akun (UA, GPU, layar, font cloak, `deviceMid` UUID v4) | `DeviceProfile`, `ensure_for_account()`, `scope_device()`, `zcode_session_headers()` |
-| `src/crypt.rs` | Enkripsi `enc:v1:` / `enc:v2:` (identik ZCode) & bundle portabel `pwe:v1:` | `encrypt_value()`, `decrypt_value()`, `b64_flex_decode()` |
-| `src/store.rs` | CRUD snapshot akun, deteksi akun aktif (`DeteksiAktif`), urutan kuota 3-grup, atomic write | `list_account_names()`, `load_account()`, `deteksi_aktif()`, `save_account_meta()` |
-| `src/hosthook.rs` | Injeksi `zr-hook.cjs` v7 ke `resources/glm/zcode.cjs` (0ms in-flight failover + sanitasi `tool_result` image anti-`[1210]`) | `HOOK_CJS`, `HOOK_VERSION`, `pasang_ke_zcode_cjs()`, `pastikan_file()` |
-| `src/hotsw` | Hot-switch via CDP (tanpa restart ZCode): suntik profil React, patch kuota, kunci model, auto-continue | `discover_debug_port()`, `fast_apply_account_ui()`, `seed_and_patch_quota()`, `ui_switch_model()`, `pasang_failover_host()` |
-| `src/rotasi` | Watcher rotasi otomatis per model (`GLM-5.4` / `GLM-5.3-Flash`) & pemeliharaan `spare-pool.json` | `start()`, `matikan()`, `urutan_kandidat()`, `cmd_verif()` |
-| `src/taillog.rs` | Parse JSON `billing/balance` → bucket kuota & baca log live ZCode | `balance_from_object()`, `meta_patch_balance()`, `read_log_appends()` |
-| `src/zproc` | Manajemen proses ZCode, switch (`WriteOnly`/`Hot`/`Restart`), `aktifasi` ala PC baru, daemon | `resolve_zcode_exe()`, `perform_switch()`, `activate_like_new_pc()`, `start_zcode()` |
-| `src/browser.rs` | Peluncur Chrome/Edge CDP untuk login/captcha + watchdog cleanup | `LoginBrowser`, `clean_stale_login_profiles()` |
-| `src/winutil.rs` | Win32 console VT, ikon taskbar (`WM_SETICON` + `AppUserModel.*`), shortcut `.lnk`, non-elevated launch | `bootstrap_console()`, `apply_window_icon()`, `install_desktop_shortcut()` |
-| `src/logging.rs` | Logger harian `data/logs/rotator-YYYY-MM-DD.log`, `STEP` breadcrumbs | `log_info_quiet()`, `log_step()`, `append_exit_line()` |
-| `src/sysproxy.rs` | Pembersih sekali jalan sisa proxy sistem WinINET versi lama | `cleanup_stale_sysproxy()` |
+| `src/main.rs` | — | Entry GUI Slint & CLI, dispatch subcommand, `#![windows_subsystem = "windows"]` |
+| `src/gui/` | `mod.rs`, `window.rs`, `state_sync.rs`, `handlers_system.rs`, `handlers_accounts.rs`, `handlers_create.rs` | Controller aplikasi desktop Slint + Rust (7 tab, DPI/Win32 icon, state sync, callback handlers) |
+| `src/flows/` | `mod.rs`, `chat_auth.rs`, `oauth.rs`, `tmail.rs` | OAuth CLI (`zcode.z.ai`), Auth API (`chat.z.ai`, `token_v2`), token bisnis (`api.z.ai`), `tmailgo.com` |
+| `src/net/` | `mod.rs`, `version.rs`, `proxy_relay.rs`, `doh.rs`, `balance.rs` | HTTP client (`zr-net`), auto-detect `app_version`, header billing, DoH pinning, proxy relay, `netcek` |
+| `src/rotasi/` | `mod.rs`, `policy.rs`, `standby.rs`, `watcher.rs`, `verif.rs` | Watcher rotasi otomatis per model (`GLM-5.4` / `GLM-5.3-Flash`), ranking/hysteresis, `spare-pool.json` |
+| `src/hotsw/` | `mod.rs`, `ui_patch.rs`, `host_failover.rs`, `composer.rs` | Hot-switch via CDP: suntik profil React, patch kuota, live inspector failover, switch model & auto-continue |
+| `src/zproc/` | `mod.rs`, `switch.rs`, `daemon.rs` | Manajemen proses ZCode, switch (`WriteOnly`/`Hot`/`Restart`), `aktifasi` ala PC baru, daemon |
+| `src/integrasi/` | `mod.rs`, `catalog.rs`, `sys.rs`, `toolchains.rs`, `installer.rs`, `updates.rs` | Katalog MCP Server/CLI/Skills, provisioning runtime portabel (Node/Rust/uv/Java/Dart), cek update |
+| `src/cmds_basic/` | `mod.rs`, `list.rs`, `bundle.rs` | `capture`, `hapus`, `switch`, `diag`, burst balance refresh (`list`), export/import bundel terenkripsi |
+| `src/cmds_buat/` | `mod.rs`, `domain_block.rs`, `pipeline.rs` | Buat akun otomatis paralel, kuota 5 akun/IP, jeda blokir domain 1 minggu, cek Start Plan |
+| `src/cmds_klaim.rs` | — | Klaim Start Plan via API + jendela Aliyun captcha lokal + background watcher |
+| `src/cmds_login.rs` | — | `login` terbantu (CDP), `add`, `addmail`, `refresh` |
+| `src/cmds_referral.rs` | — | Referral bind-code, `--daftar`, `--status`, scene captcha auth (`CHAT_CAPTCHA_SCENE`) |
+| `src/cmds_proxy.rs` | — | Pool proxy Webshare (`proxy.json`), cooldown 24 jam (`proxy-usage.json`) |
+| `src/custom_mail.rs` | — | Multi-domain sendiri + receiver IMAP catch-all (TLS) untuk verifikasi email |
+| `src/subagents.rs` | — | Sinkronisasi konfigurasi subagents ZCode (`AGENTS.md` & builtin overrides) |
+| `src/menu.rs` | — | Menu interaktif console klasik (`zr cli` / `zr menu-cli`) |
+| `src/cfg.rs` | — | Load `config.json` (tahan BOM), path `data/`, migrasi 1x |
+| `src/device.rs` | — | Fingerprint per akun (UA, GPU, layar, font cloak, `deviceMid` UUID v4) |
+| `src/crypt.rs` | — | Enkripsi `enc:v1:` / `enc:v2:` (identik ZCode) & bundle portabel `pwe:v1:` |
+| `src/store.rs` | — | CRUD snapshot akun, deteksi akun aktif (`DeteksiAktif`), urutan kuota 3-grup, atomic write |
+| `src/hosthook.rs` | — | Injeksi `zr-hook.cjs` v7 ke `resources/glm/zcode.cjs` (0ms in-flight failover + anti-`[1210]`) |
+| `src/taillog.rs` | — | Parse JSON `billing/balance` → bucket kuota & baca log live ZCode |
+| `src/browser.rs` | — | Peluncur Chrome/Edge CDP untuk login/captcha + watchdog cleanup |
+| `src/winutil.rs` | — | Win32 console VT, ikon taskbar (`WM_SETICON` + `AppUserModel.*`), shortcut `.lnk`, non-elevated launch |
+| `src/logging.rs` | — | Logger harian `data/logs/rotator-YYYY-MM-DD.log`, `STEP` breadcrumbs |
+| `src/sysproxy.rs` | — | Pembersih sekali jalan sisa proxy sistem WinINET versi lama |
+| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + 4 modal dialog terpisah) |
 
 ---
 
