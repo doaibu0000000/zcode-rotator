@@ -4,6 +4,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme, FocusBridge, CustomDomainItem, BlockedDomainItem } from "../theme.slint";
 import { Card, Badge, Icon, ActionButton, TextField } from "../components.slint";
 import { DomainWorkerTab } from "domain_worker_tab.slint";
+import { DomainDetailPanel } from "domain_detail_panel.slint";
 
 export component DomainManagerModal inherits Rectangle {
     in-out property <bool> domain-modal-open: false;
@@ -14,6 +15,17 @@ export component DomainManagerModal inherits Rectangle {
     in property <[BlockedDomainItem]> blocked-domains;
     in property <bool> domain-mx-checking: false;
     in property <string> domain-connecting: "";
+    in-out property <bool> domain-detail-open: false;
+    in property <bool> domain-detail-loading: false;
+    in property <string> domain-detail-name: "";
+    in property <bool> domain-detail-ready: false;
+    in property <string> domain-detail-ns1: "";
+    in property <string> domain-detail-ns2: "";
+    in property <string> domain-detail-mx: "";
+    in property <string> domain-detail-current-ns: "";
+    in property <string> domain-detail-ref-domain: "";
+    in property <string> domain-detail-ref-ns1: "";
+    in property <string> domain-detail-ref-ns2: "";
     in-out property <string> cf-api-token: "";
     in property <bool> cf-configured: false;
     in property <bool> cf-busy: false;
@@ -34,6 +46,8 @@ export component DomainManagerModal inherits Rectangle {
     callback domain-set-mode(int);
     callback domain-check-mx();
     callback domain-connect(string);
+    callback domain-detail-recheck(string);
+    callback domain-detail-auto-connect(string);
     callback domain-cf-open-token-page();
     callback domain-cf-auto-setup(string);
     callback domain-save-worker(string, string);
@@ -178,6 +192,7 @@ export component DomainManagerModal inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 FocusBridge.clear-seq += 1;
+                                root.domain-detail-open = false;
                                 root.domain-modal-tab = 0;
                             }
                         }
@@ -224,6 +239,7 @@ export component DomainManagerModal inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 FocusBridge.clear-seq += 1;
+                                root.domain-detail-open = false;
                                 root.domain-modal-tab = 1;
                             }
                         }
@@ -268,6 +284,7 @@ export component DomainManagerModal inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 FocusBridge.clear-seq += 1;
+                                root.domain-detail-open = false;
                                 root.domain-modal-tab = 2;
                                 root.domain-refresh();
                             }
@@ -283,8 +300,34 @@ export component DomainManagerModal inherits Rectangle {
                 }
             }
 
+            // ==================== TAB 0 (DETAIL & PANDUAN KONEKSI DOMAIN) ====================
+            if root.domain-modal-tab == 0 && root.domain-detail-open: DomainDetailPanel {
+                vertical-stretch: 1;
+                domain-name: root.domain-detail-name;
+                loading: root.domain-detail-loading;
+                ready: root.domain-detail-ready;
+                worker-url: root.worker-url;
+                ns1: root.domain-detail-ns1;
+                ns2: root.domain-detail-ns2;
+                mx-text: root.domain-detail-mx;
+                current-ns: root.domain-detail-current-ns;
+                ref-domain: root.domain-detail-ref-domain;
+                ref-ns1: root.domain-detail-ref-ns1;
+                ref-ns2: root.domain-detail-ref-ns2;
+                cf-configured: root.cf-configured;
+                domain-connecting: root.domain-connecting;
+                go-back => { root.domain-detail-open = false; }
+                recheck(d) => { root.domain-detail-recheck(d); }
+                auto-connect(d) => { root.domain-detail-auto-connect(d); }
+                goto-koneksi => {
+                    root.domain-detail-open = false;
+                    root.domain-modal-tab = 1;
+                }
+                copy-text(lbl, v) => { root.copy-text(lbl, v); }
+            }
+
             // ==================== TAB 0: DOMAIN SENDIRI ====================
-            if root.domain-modal-tab == 0: VerticalLayout {
+            if root.domain-modal-tab == 0 && !root.domain-detail-open: VerticalLayout {
                 vertical-stretch: 1;
                 padding-top: 16px;
                 padding-bottom: 18px;
