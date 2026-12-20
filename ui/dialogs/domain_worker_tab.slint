@@ -1,4 +1,4 @@
-// ui/dialogs/domain_worker_tab.slint — Tab Server Tmail (Cloudflare Email Worker — identik tmailgo.com)
+// ui/dialogs/domain_worker_tab.slint — Tab Koneksi Penerima Email (sederhana untuk semua pengguna)
 
 import { Theme, FocusBridge } from "../theme.slint";
 import { Icon, ActionButton, TextField } from "../components.slint";
@@ -41,7 +41,72 @@ export component DomainWorkerTab inherits Flickable {
         padding-right: 20px;
         spacing: 14px;
 
-        // Kartu Auto-Setup Cloudflare 1-Klik (tanpa buka dash.cloudflare.com lagi)
+        // 1) Ringkasan Status Koneksi Saat Ini (langsung terbaca sekilas)
+        Rectangle {
+            border-radius: Theme.radius-md;
+            background: root.worker-configured ? #1A2E26 : #232326;
+            border-width: 1px;
+            border-color: root.worker-configured ? Theme.emerald-border : Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-top: 11px;
+                padding-bottom: 11px;
+                padding-left: 14px;
+                padding-right: 12px;
+                spacing: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    horizontal-stretch: 1;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: root.worker-configured ? Theme.emerald : Theme.amber;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        alignment: center;
+
+                        Text {
+                            text: root.worker-configured ? "Terhubung & Siap Menerima Email" : "Belum Terhubung";
+                            color: root.worker-configured ? Theme.emerald : Theme.text-primary;
+                            font-size: 13px;
+                            font-weight: 700;
+                        }
+
+                        Text {
+                            text: root.worker-configured ? root.worker-url : "Hubungkan sekali saja agar semua domain Anda bisa menerima OTP otomatis.";
+                            color: root.worker-configured ? #9FD9BE : Theme.text-muted;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                if root.worker-configured: VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: root.worker-testing ? "Mengecek..." : "Cek Koneksi";
+                        icon: "refresh";
+                        compact: true;
+                        variant: "secondary";
+                        enabled: !root.worker-testing;
+                        clicked => { root.test-worker(root.worker-url, root.worker-api-key); }
+                    }
+                }
+            }
+        }
+
+        // 2) Sambungkan Otomatis (Cukup 1 Kali — Tanpa Buka Dashboard Cloudflare Lagi)
         Rectangle {
             border-radius: Theme.radius-md;
             background: #232326;
@@ -49,8 +114,8 @@ export component DomainWorkerTab inherits Flickable {
             border-color: root.cf-configured ? Theme.accent-border : Theme.border-default;
 
             VerticalLayout {
-                padding: 12px;
-                spacing: 10px;
+                padding: 14px;
+                spacing: 11px;
 
                 HorizontalLayout {
                     alignment: space-between;
@@ -64,15 +129,15 @@ export component DomainWorkerTab inherits Flickable {
                             alignment: center;
                             Icon {
                                 name: "zap";
-                                size: 14px;
+                                size: 15px;
                                 color: #5EEBF4;
                             }
                         }
 
                         Text {
-                            text: "Auto-Setup Cloudflare 1-Klik (Tanpa Buka Dashboard)";
+                            text: "Sambungkan Otomatis (Disarankan)";
                             color: Theme.text-primary;
-                            font-size: 12.5px;
+                            font-size: 13px;
                             font-weight: 700;
                             vertical-alignment: center;
                         }
@@ -89,7 +154,7 @@ export component DomainWorkerTab inherits Flickable {
                     }
 
                     ActionButton {
-                        text: "Buat Token";
+                        text: "Ambil Kunci";
                         icon: "link";
                         compact: true;
                         variant: "accent-soft";
@@ -98,9 +163,9 @@ export component DomainWorkerTab inherits Flickable {
                 }
 
                 Text {
-                    text: "Masukkan Cloudflare API Token sekali saja — tambah domain baru di tab Domain Sendiri otomatis pasang Zone, MX, Catch-All & deploy Worker terbaru.";
-                    color: Theme.text-muted;
-                    font-size: 11.5px;
+                    text: "1. Klik Ambil Kunci, buat kunci di Cloudflare lalu salin.\n2. Tempel di bawah lalu klik Aktifkan — setelah itu tambah domain baru langsung otomatis aktif.";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
                     wrap: word-wrap;
                 }
 
@@ -109,14 +174,14 @@ export component DomainWorkerTab inherits Flickable {
 
                     TextField {
                         horizontal-stretch: 1;
-                        placeholder: "Tempel Cloudflare API Token (Edit Workers, KV, Zone, Email Routing)";
+                        placeholder: "Tempel kunci Cloudflare di sini";
                         secret: true;
                         text <=> root.cf-api-token;
                     }
 
                     ActionButton {
-                        min-width: 148px;
-                        text: root.cf-busy ? "Memproses..." : "Auto-Deploy & Aktifkan";
+                        min-width: 116px;
+                        text: root.cf-busy ? "Memproses..." : "Aktifkan";
                         icon: "sparkles";
                         variant: "primary";
                         enabled: !root.cf-busy;
@@ -131,15 +196,15 @@ export component DomainWorkerTab inherits Flickable {
                     border-color: Theme.accent-border;
 
                     HorizontalLayout {
-                        padding-top: 7px;
-                        padding-bottom: 7px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
                         padding-left: 10px;
                         padding-right: 8px;
                         spacing: 8px;
                         alignment: space-between;
 
                         Text {
-                            text: "Nameserver (Rumahweb): " + root.cf-ns1 + (root.cf-ns2 != "" ? " · " + root.cf-ns2 : "");
+                            text: "Tempel di Rumahweb: " + root.cf-ns1 + (root.cf-ns2 != "" ? " · " + root.cf-ns2 : "");
                             color: #C9F6FA;
                             font-size: 11.5px;
                             font-weight: 500;
@@ -151,14 +216,14 @@ export component DomainWorkerTab inherits Flickable {
                         HorizontalLayout {
                             spacing: 6px;
                             ActionButton {
-                                text: "NS1";
+                                text: "Salin 1";
                                 icon: "copy";
                                 compact: true;
                                 variant: "secondary";
                                 clicked => { root.copy-text("Nameserver 1", root.cf-ns1); }
                             }
                             if root.cf-ns2 != "": ActionButton {
-                                text: "NS2";
+                                text: "Salin 2";
                                 icon: "copy";
                                 compact: true;
                                 variant: "secondary";
@@ -179,8 +244,8 @@ export component DomainWorkerTab inherits Flickable {
                         root.cf-status-kind == 3 ? Theme.rose-border : Theme.border-subtle;
 
                     HorizontalLayout {
-                        padding-top: 7px;
-                        padding-bottom: 7px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
                         padding-left: 10px;
                         padding-right: 10px;
                         spacing: 8px;
@@ -190,7 +255,7 @@ export component DomainWorkerTab inherits Flickable {
                             color: root.cf-status-kind == 1 ? Theme.emerald :
                                 root.cf-status-kind == 2 ? Theme.amber :
                                 root.cf-status-kind == 3 ? #F07875 : Theme.text-secondary;
-                            font-size: 11.5px;
+                            font-size: 12px;
                             font-weight: 500;
                             wrap: word-wrap;
                             horizontal-stretch: 1;
@@ -200,100 +265,8 @@ export component DomainWorkerTab inherits Flickable {
             }
         }
 
-        // Input URL Worker + API Key Opsional
-        VerticalLayout {
-            spacing: 12px;
-
-            VerticalLayout {
-                spacing: 6px;
-                Text {
-                    text: "URL Server Tmail Worker (Cloudflare)";
-                    color: Theme.text-secondary;
-                    font-size: 12px;
-                    font-weight: 600;
-                }
-                TextField {
-                    placeholder: "https://zcode-tmail-worker.akunanda.workers.dev";
-                    text <=> root.worker-url;
-                    clearable: true;
-                }
-            }
-
-            VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout {
-                    alignment: space-between;
-                    Text {
-                        text: "API Key / Secret Worker";
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                        font-weight: 600;
-                    }
-                    Text {
-                        text: "Opsional (kosongkan bila tidak diset di Worker)";
-                        color: Theme.text-muted;
-                        font-size: 11px;
-                    }
-                }
-                TextField {
-                    placeholder: "Kosongkan atau isi API_KEY secret Worker";
-                    secret: true;
-                    text <=> root.worker-api-key;
-                }
-            }
-        }
-
-        // Baris Tombol Aksi Utama + Export/Salin Script Worker
-        HorizontalLayout {
-            alignment: space-between;
-            spacing: 8px;
-
-            HorizontalLayout {
-                spacing: 8px;
-                ActionButton {
-                    min-width: 132px;
-                    text: root.worker-testing ? "Menguji..." : "Tes & Sinkron";
-                    icon: "refresh";
-                    variant: "primary";
-                    enabled: !root.worker-testing;
-                    clicked => {
-                        root.test-worker(root.worker-url, root.worker-api-key);
-                    }
-                }
-
-                ActionButton {
-                    text: "Simpan";
-                    icon: "check";
-                    variant: "secondary";
-                    enabled: !root.worker-testing;
-                    clicked => {
-                        root.save-worker(root.worker-url, root.worker-api-key);
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                ActionButton {
-                    text: "Salin worker.js";
-                    icon: "copy";
-                    compact: true;
-                    variant: "accent-soft";
-                    clicked => { root.copy-worker-code(); }
-                }
-
-                ActionButton {
-                    text: "Export Folder";
-                    icon: "download";
-                    compact: true;
-                    variant: "secondary";
-                    clicked => { root.export-worker(); }
-                }
-            }
-        }
-
-        // Status Uji / Simpan Worker
-        if root.worker-status-text != "": Rectangle {
+        // Status Cek Koneksi Ringkas (bila panel manual sedang tertutup)
+        if !root.worker-guide-open && root.worker-status-text != "": Rectangle {
             border-radius: Theme.radius-sm;
             background: root.worker-status-kind == 1 ? #1A2E26 :
                 root.worker-status-kind == 2 ? #2E251A :
@@ -304,24 +277,11 @@ export component DomainWorkerTab inherits Flickable {
                 root.worker-status-kind == 3 ? Theme.rose-border : Theme.border-default;
 
             HorizontalLayout {
-                padding-top: 9px;
-                padding-bottom: 9px;
+                padding-top: 8px;
+                padding-bottom: 8px;
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 8px;
-                alignment: start;
-
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 6px;
-                        height: 6px;
-                        border-radius: 3px;
-                        background: root.worker-status-kind == 1 ? Theme.emerald :
-                            root.worker-status-kind == 2 ? Theme.amber :
-                            root.worker-status-kind == 3 ? Theme.rose : Theme.text-secondary;
-                    }
-                }
 
                 Text {
                     text: root.worker-status-text;
@@ -330,14 +290,13 @@ export component DomainWorkerTab inherits Flickable {
                         root.worker-status-kind == 3 ? #F07875 : Theme.text-secondary;
                     font-size: 12px;
                     font-weight: 500;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
                     wrap: word-wrap;
+                    horizontal-stretch: 1;
                 }
             }
         }
 
-        // Panduan Lipat Setup Cloudflare Email Routing (Sama Persis tmailgo.com)
+        // 3) Pengaturan Manual / Lanjutan (terlipat rapi agar tampilan utama tetap sederhana)
         Rectangle {
             border-radius: Theme.radius-md;
             background: #232326;
@@ -368,8 +327,8 @@ export component DomainWorkerTab inherits Flickable {
                         alignment: space-between;
 
                         Text {
-                            text: "Panduan 3 Menit: Domain Sendiri → Cloudflare Worker (Gratis)";
-                            color: Theme.text-primary;
+                            text: "Pengaturan Manual (Lanjutan)";
+                            color: Theme.text-secondary;
                             font-size: 12.5px;
                             font-weight: 600;
                             vertical-alignment: center;
@@ -379,7 +338,7 @@ export component DomainWorkerTab inherits Flickable {
                             alignment: end;
                             spacing: 6px;
                             Text {
-                                text: root.worker-guide-open ? "Sembunyikan" : "Lihat panduan";
+                                text: root.worker-guide-open ? "Tutup" : "Buka";
                                 color: Theme.text-muted;
                                 font-size: 11.5px;
                                 vertical-alignment: center;
@@ -403,32 +362,102 @@ export component DomainWorkerTab inherits Flickable {
 
                 if root.worker-guide-open: VerticalLayout {
                     padding: 14px;
-                    spacing: 10px;
+                    spacing: 12px;
 
-                    Text {
-                        text: "1. Pindahkan Nameserver domain Rumahweb ke Cloudflare (paket Free).";
-                        color: Theme.text-primary;
-                        font-size: 12px;
-                        font-weight: 600;
-                        wrap: word-wrap;
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "Alamat Server Email";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                        TextField {
+                            placeholder: "https://zcode-tmail.akunanda.workers.dev";
+                            text <=> root.worker-url;
+                            clearable: true;
+                        }
                     }
-                    Text {
-                        text: "2. Di Cloudflare Dashboard → Workers & Pages → Create Worker → klik Salin worker.js di atas lalu tempel & Deploy. Tambahkan KV Binding bernama TMAIL_KV.";
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                        wrap: word-wrap;
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "Sandi Server (Opsional)";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                        TextField {
+                            placeholder: "Kosongkan bila tidak memakai sandi tambahan";
+                            secret: true;
+                            text <=> root.worker-api-key;
+                        }
                     }
-                    Text {
-                        text: "3. Di tiap domain → Email → Email Routing → aktifkan (MX otomatis route1/2/3.mx.cloudflare.net seperti tmailgo.com) → Catch-all address → Send to a Worker → pilih Worker Anda.";
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                        wrap: word-wrap;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ActionButton {
+                                text: root.worker-testing ? "Mengecek..." : "Cek Koneksi";
+                                icon: "refresh";
+                                variant: "primary";
+                                enabled: !root.worker-testing;
+                                clicked => { root.test-worker(root.worker-url, root.worker-api-key); }
+                            }
+                            ActionButton {
+                                text: "Simpan";
+                                icon: "check";
+                                variant: "secondary";
+                                enabled: !root.worker-testing;
+                                clicked => { root.save-worker(root.worker-url, root.worker-api-key); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                text: "Salin Kode";
+                                icon: "copy";
+                                compact: true;
+                                variant: "accent-soft";
+                                clicked => { root.copy-worker-code(); }
+                            }
+                            ActionButton {
+                                text: "Export";
+                                icon: "download";
+                                compact: true;
+                                variant: "secondary";
+                                clicked => { root.export-worker(); }
+                            }
+                        }
                     }
-                    Text {
-                        text: "4. Tempel URL *.workers.dev di kolom atas lalu klik Tes & Sinkron. Semua domain otomatis bisa membuat akun & menerima OTP tanpa IMAP/Gmail.";
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                        wrap: word-wrap;
+
+                    if root.worker-status-text != "": Rectangle {
+                        border-radius: Theme.radius-sm;
+                        background: root.worker-status-kind == 1 ? #1A2E26 :
+                            root.worker-status-kind == 2 ? #2E251A :
+                            root.worker-status-kind == 3 ? #2E1D1E : #1E1E21;
+                        border-width: 1px;
+                        border-color: root.worker-status-kind == 1 ? Theme.emerald-border :
+                            root.worker-status-kind == 2 ? Theme.amber-border :
+                            root.worker-status-kind == 3 ? Theme.rose-border : Theme.border-subtle;
+
+                        HorizontalLayout {
+                            padding: 9px;
+                            Text {
+                                text: root.worker-status-text;
+                                color: root.worker-status-kind == 1 ? Theme.emerald :
+                                    root.worker-status-kind == 2 ? Theme.amber :
+                                    root.worker-status-kind == 3 ? #F07875 : Theme.text-secondary;
+                                font-size: 12px;
+                                font-weight: 500;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                        }
                     }
                 }
             }
