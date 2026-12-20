@@ -354,16 +354,62 @@ export component DomainManagerModal inherits Rectangle {
 
                     Text {
                         text: (root.domain-mode == 0 || root.domain-mode == 1) ? "Hanya memakai domain Anda sendiri untuk membuat akun & menerima OTP." :
-                              root.domain-mode == 3 ? "Hanya memakai email otomatis dari tmailgo.com." :
-                              "Mengacak otomatis antara domain Anda sendiri dan tmailgo.com.";
+                              root.domain-mode == 3 ? "Hanya memakai email otomatis gratis dari tmailgo.com." :
+                              "Mengacak otomatis antara domain Anda yang Sudah Terhubung di bawah dan tmailgo.com.";
                         color: Theme.text-muted;
                         font-size: 12px;
                         wrap: word-wrap;
                     }
                 }
 
-                // Bagian 2: Input Tambah Domain (dengan label terlihat & placeholder ringkas)
-                VerticalLayout {
+                // Tampilan ringkas khusus saat memilih tmailgo.com (tidak perlu atur domain sendiri)
+                if root.domain-mode == 3: Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-input;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        alignment: center;
+                        padding: 28px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: Theme.emerald;
+                                }
+                            }
+
+                            Text {
+                                text: "Siap dipakai tanpa atur apa pun";
+                                color: Theme.emerald;
+                                font-size: 14px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Text {
+                            text: "Akun baru dan kode verifikasi otomatis memakai layanan tmailgo.com.\nDomain milik Anda tetap tersimpan aman jika nanti ingin dipakai kembali.";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Bagian 2: Input Tambah Domain (tampil di Domain Sendiri & Campur Acak)
+                if root.domain-mode != 3: VerticalLayout {
                     spacing: 6px;
 
                     HorizontalLayout {
@@ -419,7 +465,7 @@ export component DomainManagerModal inherits Rectangle {
                 }
 
                 // Pemberitahuan bila penerima email belum terhubung
-                if root.custom-domains.length > 0 && !root.worker-configured && root.domain-mode != 3: Rectangle {
+                if root.domain-mode != 3 && root.custom-domains.length > 0 && !root.worker-configured: Rectangle {
                     border-radius: Theme.radius-sm;
                     background: #2E251A;
                     border-width: 1px;
@@ -453,7 +499,7 @@ export component DomainManagerModal inherits Rectangle {
                 }
 
                 // Strip ringkas 2 Nameserver Cloudflare (1-klik salin untuk Rumahweb)
-                if root.cf-ns1 != "" && root.custom-domains.length > 0: Rectangle {
+                if root.domain-mode != 3 && root.cf-ns1 != "" && root.custom-domains.length > 0: Rectangle {
                     border-radius: Theme.radius-sm;
                     background: #1B3538;
                     border-width: 1px;
@@ -497,8 +543,8 @@ export component DomainManagerModal inherits Rectangle {
                     }
                 }
 
-                // Bagian 3: Daftar Domain Sendiri
-                VerticalLayout {
+                // Bagian 3: Daftar Domain Sendiri (tampil di Domain Sendiri & Campur Acak)
+                if root.domain-mode != 3: VerticalLayout {
                     vertical-stretch: 1;
                     spacing: 6px;
 
@@ -578,32 +624,22 @@ export component DomainManagerModal inherits Rectangle {
                                         alignment: end;
                                         spacing: 8px;
 
-                                        VerticalLayout {
+                                        if item.blocked: VerticalLayout {
                                             alignment: center;
-
                                             HorizontalLayout {
                                                 spacing: 6px;
-                                                alignment: end;
-
                                                 VerticalLayout {
                                                     alignment: center;
                                                     Rectangle {
                                                         width: 6px;
                                                         height: 6px;
                                                         border-radius: 3px;
-                                                        background: item.blocked ? Theme.rose :
-                                                            item.mx-state == 1 ? Theme.emerald :
-                                                            item.mx-state == 2 ? Theme.amber : Theme.accent;
+                                                        background: Theme.rose;
                                                     }
                                                 }
-
                                                 Text {
-                                                    text: item.blocked ? item.blocked-text :
-                                                          item.mx-state == 1 ? item.mx-text :
-                                                          item.mx-state == 2 ? item.mx-text : "Aktif";
-                                                    color: item.blocked ? #F07875 :
-                                                           item.mx-state == 1 ? Theme.emerald :
-                                                           item.mx-state == 2 ? Theme.amber : #5EEBF4;
+                                                    text: item.blocked-text;
+                                                    color: #F07875;
                                                     font-size: 12px;
                                                     font-weight: 500;
                                                     vertical-alignment: center;
@@ -611,11 +647,23 @@ export component DomainManagerModal inherits Rectangle {
                                             }
                                         }
 
+                                        if !item.blocked && item.mx-state == 1: VerticalLayout {
+                                            alignment: center;
+                                            ActionButton {
+                                                height: 26px;
+                                                text: "Sudah Terhubung";
+                                                icon: "check";
+                                                compact: true;
+                                                variant: "success-soft";
+                                                clicked => { root.domain-connect(item.domain); }
+                                            }
+                                        }
+
                                         if !item.blocked && item.mx-state != 1: VerticalLayout {
                                             alignment: center;
                                             ActionButton {
                                                 height: 26px;
-                                                text: root.domain-connecting == item.domain ? "Menghubungkan..." : "Hubungkan";
+                                                text: root.domain-connecting == item.domain ? "Memeriksa..." : "Hubungkan";
                                                 compact: true;
                                                 variant: "accent-soft";
                                                 enabled: root.domain-connecting == "";
