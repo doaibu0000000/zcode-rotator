@@ -99,10 +99,146 @@ pub async fn check_domain_mx(domain: &str) -> MxCheckResult {
     } else {
         MxCheckResult {
             ok: true,
-            summary: String::from("Siap dipakai"),
+            summary: String::from("Terhubung"),
             hosts: clean_hosts,
         }
     };
     mx_cache().lock().unwrap().insert(dom, res.clone());
     res
+}
+
+pub(crate) fn parse_ns_answer_json(j: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(arr) = j.get("Answer").and_then(|v| v.as_array()) {
+        for ans in arr {
+            let rtype = ans.get("type").and_then(|v| v.as_u64()).unwrap_or(0);
+            if rtype != 2 {
+                continue;
+            }
+            if let Some(data) = ans.get("data").and_then(|v| v.as_str()) {
+                let ns = data.trim().trim_end_matches('.').to_lowercase();
+                if !ns.is_empty() && !out.contains(&ns) {
+                    out.push(ns);
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+pub(crate) fn is_cloudflare_ns(hosts: &[String]) -> bool {
+    hosts.iter().any(|h| h.ends_with(".ns.cloudflare.com"))
+}
+
+/// Ambil daftar Nameserver (NS record) aktif domain lewat DNS-over-HTTPS.
+#[allow(dead_code)]
+pub async fn check_domain_ns(domain: &str) -> Vec<String> {
+    let Some(dom) = normalize_domain(domain) else {
+        return Vec::new();
+    };
+    let urls = [
+        format!("https://cloudflare-dns.com/dns-query?name={}&type=NS", dom),
+        format!("https://dns.google/resolve?name={}&type=NS", dom),
+    ];
+    for url in &urls {
+        let spec = ReqSpec::get(url.clone())
+            .header("Accept", "application/dns-json")
+            .timeout(7000);
+        if let Ok(r) = net::smart_fetch_direct_first(spec).await {
+            if r.status == 200 {
+                if let Ok(j) = serde_json::from_str::<Value>(&r.text) {
+                    let ns = parse_ns_answer_json(&j);
+                    if !ns.is_empty() {
+                        return ns;
+                    }
+                }
+            }
+        }
+    }
+    Vec::new()
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+pub struct DomainConnectionInfo {
+    pub domain: String,
+    pub ready: bool,
+    pub mx_hosts: Vec<String>,
+    pub ns_hosts: Vec<String>,
+    pub ref_ns_hosts: Vec<String>,
+    pub ref_domain: String,
+    pub worker_url: String,
+}
+
+/// Inspeksi lengkap koneksi satu domain (MX, NS aktif, URL Worker, serta contoh NS Cloudflare
+/// dari cache atau domain lain yang sudah terhubung agar mudah ditiru untuk domain baru).
+#[allow(dead_code)]
+pub async fn inspect_domain_connection(domain: &str) -> DomainConnectionInfo {
+    let dom = normalize_domain(domain).unwrap_or_else(|| domain.trim().to_lowercase());
+    let (mx, ns_hosts) = tokio::join!(check_domain_mx(&dom), check_domain_ns(&dom));
+    let cfg = super::load_config();
+
+    let mut ref_ns_hosts: Vec<String> = cfg.cf_nameservers.clone();
+    let mut ref_domain = String::new();
+
+    if ref_ns_hosts.is_empty() && is_cloudflare_ns(&ns_hosts) {
+        ref_ns_hosts = ns_hosts.clone();
+        ref_domain = dom.clone();
+        let _ = super::update_cf_cache(None, None, Some(&ref_ns_hosts));
+    }
+
+    if ref_ns_hosts.is_empty() {
+        for other in &cfg.domains {
+            if other.eq_ignore_ascii_case(&dom) {
+                continue;
+            }
+            let other_ns = check_domain_ns(other).await;
+            if is_cloudflare_ns(&other_ns) {
+                ref_ns_hosts = other_ns;
+                ref_domain = other.clone();
+                let _ = super::update_cf_cache(None, None, Some(&ref_ns_hosts));
+                break;
+            }
+        }
+    } else if ref_domain.is_empty() {
+        if let Some(d) = cfg
+            .domains
+            .iter()
+            .find(|d| !d.eq_ignore_ascii_case(&dom) && cached_mx_result(d).map(|r| r.ok).unwrap_or(false))
+        {
+            ref_domain = d.clone();
+        }
+    }
+
+    DomainConnectionInfo {
+        domain: dom,
+        ready: mx.ok,
+        mx_hosts: mx.hosts,
+        ns_hosts,
+        ref_ns_hosts,
+        ref_domain,
+        worker_url: cfg.worker_url,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parses_and_detects_cloudflare_nameservers() {
+        let j = json!({
+            "Answer": [
+                { "type": 2, "data": "neil.ns.cloudflare.com." },
+                { "type": 2, "data": "carla.ns.cloudflare.com." },
+                { "type": 15, "data": "10 route1.mx.cloudflare.net." }
+            ]
+        });
+        let ns = parse_ns_answer_json(&j);
+        assert_eq!(ns, vec!["carla.ns.cloudflare.com", "neil.ns.cloudflare.com"]);
+        assert!(is_cloudflare_ns(&ns));
+        assert!(!is_cloudflare_ns(&[String::from("nsid1.rumahweb.com")]));
+    }
 }
