@@ -1,7 +1,55 @@
-// ui/dialogs/domain_worker_tab.slint — Tab Koneksi Penerima Email (sederhana untuk semua pengguna)
+// ui/dialogs/domain_worker_tab.slint — Tab Koneksi Penerima Email (bersih, ringkas & profesional)
 
 import { Theme, FocusBridge } from "../theme.slint";
 import { Icon, ActionButton, TextField } from "../components.slint";
+
+component WorkerNsChip inherits Rectangle {
+    in property <string> value;
+    callback clicked();
+
+    height: 26px;
+    horizontal-stretch: 1;
+    border-radius: 5px;
+    background: ta.pressed ? #242428 : (ta.has-hover ? #333338 : #29292D);
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.border-strong : Theme.border-subtle;
+    animate background { duration: 100ms; }
+    animate border-color { duration: 100ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: space-between;
+
+        Text {
+            text: root.value;
+            color: ta.has-hover ? #FFFFFF : Theme.text-primary;
+            font-size: 11.5px;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                name: "copy";
+                size: 12px;
+                color: ta.has-hover ? Theme.accent : Theme.text-muted;
+            }
+        }
+    }
+}
 
 export component DomainWorkerTab inherits Flickable {
     in-out property <string> cf-api-token: "";
@@ -39,14 +87,14 @@ export component DomainWorkerTab inherits Flickable {
         padding-bottom: 18px;
         padding-left: 20px;
         padding-right: 20px;
-        spacing: 14px;
+        spacing: 12px;
 
-        // 1) Ringkasan Status Koneksi Saat Ini (langsung terbaca sekilas)
+        // 1) Status Penerima Email Saat Ini
         Rectangle {
             border-radius: Theme.radius-md;
-            background: root.worker-configured ? #1A2E26 : #232326;
+            background: root.worker-configured ? #192B24 : #232327;
             border-width: 1px;
-            border-color: root.worker-configured ? Theme.emerald-border : Theme.border-subtle;
+            border-color: root.worker-configured ? #20C98245 : Theme.border-subtle;
 
             HorizontalLayout {
                 padding-top: 11px;
@@ -76,14 +124,14 @@ export component DomainWorkerTab inherits Flickable {
                         alignment: center;
 
                         Text {
-                            text: root.worker-configured ? "Terhubung & Siap Menerima Email" : "Belum Terhubung";
+                            text: root.worker-configured ? "Penerima Email Aktif" : "Belum Terhubung";
                             color: root.worker-configured ? Theme.emerald : Theme.text-primary;
                             font-size: 13px;
-                            font-weight: 700;
+                            font-weight: 600;
                         }
 
                         Text {
-                            text: root.worker-configured ? root.worker-url : "Hubungkan sekali saja agar semua domain Anda bisa menerima OTP otomatis.";
+                            text: root.worker-configured ? root.worker-url : "Hubungkan Cloudflare sekali agar semua domain menerima OTP otomatis.";
                             color: root.worker-configured ? #9FD9BE : Theme.text-muted;
                             font-size: 11.5px;
                             wrap: word-wrap;
@@ -95,6 +143,7 @@ export component DomainWorkerTab inherits Flickable {
                 if root.worker-configured: VerticalLayout {
                     alignment: center;
                     ActionButton {
+                        height: 28px;
                         text: root.worker-testing ? "Mengecek..." : "Cek Koneksi";
                         icon: "refresh";
                         compact: true;
@@ -106,16 +155,16 @@ export component DomainWorkerTab inherits Flickable {
             }
         }
 
-        // 2) Sambungkan Otomatis (Cukup 1 Kali — Tanpa Buka Dashboard Cloudflare Lagi)
+        // 2) Hubungkan Otomatis Cloudflare
         Rectangle {
             border-radius: Theme.radius-md;
-            background: #232326;
+            background: #232327;
             border-width: 1px;
-            border-color: root.cf-configured ? Theme.accent-border : Theme.border-default;
+            border-color: Theme.border-subtle;
 
             VerticalLayout {
                 padding: 14px;
-                spacing: 11px;
+                spacing: 10px;
 
                 HorizontalLayout {
                     alignment: space-between;
@@ -129,16 +178,16 @@ export component DomainWorkerTab inherits Flickable {
                             alignment: center;
                             Icon {
                                 name: "zap";
-                                size: 15px;
-                                color: #5EEBF4;
+                                size: 14.5px;
+                                color: Theme.accent;
                             }
                         }
 
                         Text {
-                            text: "Sambungkan Otomatis (Disarankan)";
+                            text: "Hubungkan Otomatis Cloudflare";
                             color: Theme.text-primary;
                             font-size: 13px;
-                            font-weight: 700;
+                            font-weight: 600;
                             vertical-alignment: center;
                         }
 
@@ -154,18 +203,19 @@ export component DomainWorkerTab inherits Flickable {
                     }
 
                     ActionButton {
-                        text: "Ambil Kunci";
+                        height: 26px;
+                        text: "Buat Token";
                         icon: "link";
                         compact: true;
-                        variant: "accent-soft";
+                        variant: "secondary";
                         clicked => { root.cf-open-token-page(); }
                     }
                 }
 
                 Text {
-                    text: "1. Klik Ambil Kunci, buat kunci di Cloudflare lalu salin.\n2. Tempel di bawah lalu klik Aktifkan — setelah itu tambah domain baru langsung otomatis aktif.";
-                    color: Theme.text-secondary;
-                    font-size: 12px;
+                    text: "Tempel API Token Cloudflare agar semua domain baru otomatis dikonfigurasi.";
+                    color: Theme.text-muted;
+                    font-size: 11.5px;
                     wrap: word-wrap;
                 }
 
@@ -174,13 +224,13 @@ export component DomainWorkerTab inherits Flickable {
 
                     TextField {
                         horizontal-stretch: 1;
-                        placeholder: "Tempel kunci Cloudflare di sini";
+                        placeholder: "Tempel API Token Cloudflare di sini";
                         secret: true;
                         text <=> root.cf-api-token;
                     }
 
                     ActionButton {
-                        min-width: 116px;
+                        min-width: 108px;
                         text: root.cf-busy ? "Memproses..." : "Aktifkan";
                         icon: "sparkles";
                         variant: "primary";
@@ -189,44 +239,39 @@ export component DomainWorkerTab inherits Flickable {
                     }
                 }
 
+                // Strip Nameserver netral dengan chip klik-langsung salin
                 if root.cf-ns1 != "": Rectangle {
                     border-radius: Theme.radius-sm;
-                    background: #1B3538;
+                    background: #1D1D20;
                     border-width: 1px;
-                    border-color: Theme.accent-border;
+                    border-color: Theme.border-subtle;
 
                     HorizontalLayout {
-                        padding-top: 8px;
-                        padding-bottom: 8px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
                         padding-left: 10px;
-                        padding-right: 8px;
+                        padding-right: 7px;
                         spacing: 8px;
                         alignment: space-between;
 
                         Text {
-                            text: "Tempel di Rumahweb: " + root.cf-ns1 + (root.cf-ns2 != "" ? " · " + root.cf-ns2 : "");
-                            color: #C9F6FA;
-                            font-size: 11.5px;
-                            font-weight: 500;
+                            text: "Nameserver";
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            font-weight: 600;
                             vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
                         }
 
                         HorizontalLayout {
+                            horizontal-stretch: 1;
                             spacing: 6px;
-                            ActionButton {
-                                text: "Salin 1";
-                                icon: "copy";
-                                compact: true;
-                                variant: "secondary";
+
+                            WorkerNsChip {
+                                value: root.cf-ns1;
                                 clicked => { root.copy-text("Nameserver 1", root.cf-ns1); }
                             }
-                            if root.cf-ns2 != "": ActionButton {
-                                text: "Salin 2";
-                                icon: "copy";
-                                compact: true;
-                                variant: "secondary";
+                            if root.cf-ns2 != "": WorkerNsChip {
+                                value: root.cf-ns2;
                                 clicked => { root.copy-text("Nameserver 2", root.cf-ns2); }
                             }
                         }
@@ -235,9 +280,9 @@ export component DomainWorkerTab inherits Flickable {
 
                 if root.cf-status-text != "": Rectangle {
                     border-radius: Theme.radius-sm;
-                    background: root.cf-status-kind == 1 ? #1A2E26 :
-                        root.cf-status-kind == 2 ? #2E251A :
-                        root.cf-status-kind == 3 ? #2E1D1E : #1E1E21;
+                    background: root.cf-status-kind == 1 ? #192B24 :
+                        root.cf-status-kind == 2 ? #2C2318 :
+                        root.cf-status-kind == 3 ? #2C1B1C : #1D1D20;
                     border-width: 1px;
                     border-color: root.cf-status-kind == 1 ? Theme.emerald-border :
                         root.cf-status-kind == 2 ? Theme.amber-border :
@@ -248,14 +293,13 @@ export component DomainWorkerTab inherits Flickable {
                         padding-bottom: 8px;
                         padding-left: 10px;
                         padding-right: 10px;
-                        spacing: 8px;
 
                         Text {
                             text: root.cf-status-text;
                             color: root.cf-status-kind == 1 ? Theme.emerald :
                                 root.cf-status-kind == 2 ? Theme.amber :
                                 root.cf-status-kind == 3 ? #F07875 : Theme.text-secondary;
-                            font-size: 12px;
+                            font-size: 11.5px;
                             font-weight: 500;
                             wrap: word-wrap;
                             horizontal-stretch: 1;
@@ -268,27 +312,26 @@ export component DomainWorkerTab inherits Flickable {
         // Status Cek Koneksi Ringkas (bila panel manual sedang tertutup)
         if !root.worker-guide-open && root.worker-status-text != "": Rectangle {
             border-radius: Theme.radius-sm;
-            background: root.worker-status-kind == 1 ? #1A2E26 :
-                root.worker-status-kind == 2 ? #2E251A :
-                root.worker-status-kind == 3 ? #2E1D1E : #262629;
+            background: root.worker-status-kind == 1 ? #192B24 :
+                root.worker-status-kind == 2 ? #2C2318 :
+                root.worker-status-kind == 3 ? #2C1B1C : #232327;
             border-width: 1px;
             border-color: root.worker-status-kind == 1 ? Theme.emerald-border :
                 root.worker-status-kind == 2 ? Theme.amber-border :
-                root.worker-status-kind == 3 ? Theme.rose-border : Theme.border-default;
+                root.worker-status-kind == 3 ? Theme.rose-border : Theme.border-subtle;
 
             HorizontalLayout {
                 padding-top: 8px;
                 padding-bottom: 8px;
                 padding-left: 12px;
                 padding-right: 12px;
-                spacing: 8px;
 
                 Text {
                     text: root.worker-status-text;
                     color: root.worker-status-kind == 1 ? Theme.emerald :
                         root.worker-status-kind == 2 ? Theme.amber :
                         root.worker-status-kind == 3 ? #F07875 : Theme.text-secondary;
-                    font-size: 12px;
+                    font-size: 11.5px;
                     font-weight: 500;
                     wrap: word-wrap;
                     horizontal-stretch: 1;
@@ -296,10 +339,10 @@ export component DomainWorkerTab inherits Flickable {
             }
         }
 
-        // 3) Pengaturan Manual / Lanjutan (terlipat rapi agar tampilan utama tetap sederhana)
+        // 3) Pengaturan Manual / Lanjutan (terlipat rapi)
         Rectangle {
             border-radius: Theme.radius-md;
-            background: #232326;
+            background: #232327;
             border-width: 1px;
             border-color: Theme.border-subtle;
             clip: true;
@@ -308,8 +351,8 @@ export component DomainWorkerTab inherits Flickable {
                 spacing: 0px;
 
                 Rectangle {
-                    height: 42px;
-                    background: wg-ta.has-hover ? #2C2C30 : transparent;
+                    height: 40px;
+                    background: wg-ta.has-hover ? #2C2C31 : transparent;
                     animate background { duration: 90ms; }
 
                     wg-ta := TouchArea {
@@ -327,7 +370,7 @@ export component DomainWorkerTab inherits Flickable {
                         alignment: space-between;
 
                         Text {
-                            text: "Pengaturan Manual (Lanjutan)";
+                            text: "Pengaturan Manual";
                             color: Theme.text-secondary;
                             font-size: 12.5px;
                             font-weight: 600;
@@ -338,9 +381,9 @@ export component DomainWorkerTab inherits Flickable {
                             alignment: end;
                             spacing: 6px;
                             Text {
-                                text: root.worker-guide-open ? "Tutup" : "Buka";
+                                text: root.worker-guide-open ? "Tutup" : "Lanjutan";
                                 color: Theme.text-muted;
-                                font-size: 11.5px;
+                                font-size: 11px;
                                 vertical-alignment: center;
                             }
                             VerticalLayout {
@@ -367,9 +410,9 @@ export component DomainWorkerTab inherits Flickable {
                     VerticalLayout {
                         spacing: 6px;
                         Text {
-                            text: "Alamat Server Email";
+                            text: "Alamat Server Worker";
                             color: Theme.text-secondary;
-                            font-size: 12px;
+                            font-size: 11.5px;
                             font-weight: 600;
                         }
                         TextField {
@@ -386,15 +429,19 @@ export component DomainWorkerTab inherits Flickable {
                         HorizontalLayout {
                             spacing: 8px;
                             ActionButton {
+                                height: 32px;
                                 text: root.worker-testing ? "Mengecek..." : "Cek Koneksi";
                                 icon: "refresh";
+                                compact: true;
                                 variant: "primary";
                                 enabled: !root.worker-testing;
                                 clicked => { root.test-worker(root.worker-url, root.worker-api-key); }
                             }
                             ActionButton {
+                                height: 32px;
                                 text: "Simpan";
                                 icon: "check";
+                                compact: true;
                                 variant: "secondary";
                                 enabled: !root.worker-testing;
                                 clicked => { root.save-worker(root.worker-url, root.worker-api-key); }
@@ -402,19 +449,20 @@ export component DomainWorkerTab inherits Flickable {
                         }
 
                         ActionButton {
-                            text: "Salin Kode";
+                            height: 30px;
+                            text: "Salin Kode Worker";
                             icon: "copy";
                             compact: true;
-                            variant: "accent-soft";
+                            variant: "secondary";
                             clicked => { root.copy-worker-code(); }
                         }
                     }
 
                     if root.worker-status-text != "": Rectangle {
                         border-radius: Theme.radius-sm;
-                        background: root.worker-status-kind == 1 ? #1A2E26 :
-                            root.worker-status-kind == 2 ? #2E251A :
-                            root.worker-status-kind == 3 ? #2E1D1E : #1E1E21;
+                        background: root.worker-status-kind == 1 ? #192B24 :
+                            root.worker-status-kind == 2 ? #2C2318 :
+                            root.worker-status-kind == 3 ? #2C1B1C : #1D1D20;
                         border-width: 1px;
                         border-color: root.worker-status-kind == 1 ? Theme.emerald-border :
                             root.worker-status-kind == 2 ? Theme.amber-border :
@@ -427,7 +475,7 @@ export component DomainWorkerTab inherits Flickable {
                                 color: root.worker-status-kind == 1 ? Theme.emerald :
                                     root.worker-status-kind == 2 ? Theme.amber :
                                     root.worker-status-kind == 3 ? #F07875 : Theme.text-secondary;
-                                font-size: 12px;
+                                font-size: 11.5px;
                                 font-weight: 500;
                                 wrap: word-wrap;
                                 horizontal-stretch: 1;
