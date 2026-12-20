@@ -127,14 +127,14 @@ export component DomainManagerModal inherits Rectangle {
                         horizontal-stretch: 1;
 
                         Text {
-                            text: "Kelola Domain Email";
+                            text: "Domain Email";
                             color: Theme.text-primary;
                             font-size: 16px;
                             font-weight: 700;
                         }
 
                         Text {
-                            text: "Atur domain sendiri, Server Tmail (Cloudflare Worker), Inbox IMAP & jeda 7 hari.";
+                            text: "Pakai domain Anda sendiri untuk membuat email dan menerima kode OTP otomatis.";
                             color: Theme.text-muted;
                             font-size: 12px;
                             wrap: word-wrap;
@@ -179,7 +179,7 @@ export component DomainManagerModal inherits Rectangle {
                             alignment: center;
 
                             Text {
-                                text: "Domain Sendiri";
+                                text: "Domain";
                                 color: root.domain-modal-tab == 0 ? Theme.text-primary : (tab0-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 0 ? 600 : 500;
@@ -223,7 +223,7 @@ export component DomainManagerModal inherits Rectangle {
                             alignment: center;
 
                             Text {
-                                text: "Email & OTP";
+                                text: "Kotak Masuk";
                                 color: root.domain-modal-tab == 1 ? Theme.text-primary : (tab-otp-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 1 ? 600 : 500;
@@ -267,7 +267,7 @@ export component DomainManagerModal inherits Rectangle {
                             alignment: center;
 
                             Text {
-                                text: "Server Tmail";
+                                text: "Koneksi";
                                 color: root.domain-modal-tab == 2 ? Theme.text-primary : (tab-w-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 2 ? 600 : 500;
@@ -313,7 +313,7 @@ export component DomainManagerModal inherits Rectangle {
                             alignment: center;
 
                             Text {
-                                text: "Inbox IMAP";
+                                text: "Pakai Gmail";
                                 color: root.domain-modal-tab == 3 ? Theme.text-primary : (tab1-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 3 ? 600 : 500;
@@ -359,7 +359,7 @@ export component DomainManagerModal inherits Rectangle {
                             alignment: center;
 
                             Text {
-                                text: "Jeda 1 Minggu";
+                                text: "Diblokir";
                                 color: root.domain-modal-tab == 4 ? Theme.text-primary : (tab2-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 4 ? 600 : 500;
@@ -415,7 +415,7 @@ export component DomainManagerModal inherits Rectangle {
                     spacing: 6px;
 
                     Text {
-                        text: "Mode pemilihan";
+                        text: "Pilih sumber email";
                         color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
@@ -434,10 +434,10 @@ export component DomainManagerModal inherits Rectangle {
                             spacing: 3px;
 
                             for pair in [
-                                { idx: 0, label: "Sendiri Dulu" },
+                                { idx: 0, label: "Utama Sendiri" },
                                 { idx: 1, label: "Hanya Sendiri" },
-                                { idx: 2, label: "Gabung Acak" },
-                                { idx: 3, label: "tmailgo Saja" },
+                                { idx: 2, label: "Campur" },
+                                { idx: 3, label: "Bawaan" },
                             ]: Rectangle {
                                 horizontal-stretch: 1;
                                 border-radius: 5px;
@@ -468,10 +468,10 @@ export component DomainManagerModal inherits Rectangle {
                     }
 
                     Text {
-                        text: root.domain-mode == 0 ? "Memakai domain sendiri dulu. Bila semua sedang dijeda, otomatis beralih ke tmailgo.com." :
-                              root.domain-mode == 1 ? "Hanya memakai domain sendiri. tmailgo.com tidak digunakan." :
-                              root.domain-mode == 2 ? "Mengacak pilihan antara domain sendiri aktif dan tmailgo.com." :
-                              "Hanya memakai tmailgo.com. Domain sendiri disimpan tanpa dipakai.";
+                        text: root.domain-mode == 0 ? "Utamakan domain Anda. Jika sedang istirahat sementara, otomatis pakai email bawaan." :
+                              root.domain-mode == 1 ? "Hanya memakai domain Anda sendiri." :
+                              root.domain-mode == 2 ? "Campur acak antara domain Anda dan email bawaan." :
+                              "Hanya memakai email bawaan. Domain Anda disimpan saja.";
                         color: Theme.text-muted;
                         font-size: 12px;
                         wrap: word-wrap;
@@ -487,7 +487,7 @@ export component DomainManagerModal inherits Rectangle {
                         spacing: 8px;
 
                         Text {
-                            text: "Tambah domain";
+                            text: "Tambah domain Anda";
                             color: Theme.text-secondary;
                             font-size: 12px;
                             font-weight: 600;
@@ -495,7 +495,7 @@ export component DomainManagerModal inherits Rectangle {
                         }
 
                         Text {
-                            text: "Pisahkan dengan koma atau spasi";
+                            text: "Bisa lebih dari satu, pisahkan dengan spasi";
                             color: Theme.text-muted;
                             font-size: 11.5px;
                             vertical-alignment: center;
@@ -507,7 +507,7 @@ export component DomainManagerModal inherits Rectangle {
 
                         TextField {
                             horizontal-stretch: 1;
-                            placeholder: "alamsari.my.id, lapakumah.com";
+                            placeholder: "contoh: lapakumah.com";
                             text <=> root.domain-input;
                             clearable: true;
                             accepted(v) => {
@@ -525,7 +525,7 @@ export component DomainManagerModal inherits Rectangle {
                         }
 
                         ActionButton {
-                            text: root.domain-mx-checking ? "Mengecek..." : "Cek MX";
+                            text: root.domain-mx-checking ? "Mengecek..." : "Cek Status";
                             icon: "refresh";
                             variant: "secondary";
                             enabled: !root.domain-mx-checking && root.custom-domains.length > 0;
@@ -550,7 +550,7 @@ export component DomainManagerModal inherits Rectangle {
                         alignment: space-between;
 
                         Text {
-                            text: "Atur Server Tmail (Cloudflare Worker — seperti tmailgo) atau Inbox IMAP agar OTP terbaca otomatis.";
+                            text: "Hubungkan penerima email dulu agar kode verifikasi bisa masuk otomatis.";
                             color: Theme.amber;
                             font-size: 12px;
                             font-weight: 500;
@@ -563,13 +563,13 @@ export component DomainManagerModal inherits Rectangle {
                             spacing: 6px;
                             alignment: center;
                             ActionButton {
-                                text: "Server Tmail";
+                                text: "Hubungkan";
                                 compact: true;
                                 variant: "accent-soft";
                                 clicked => { root.domain-modal-tab = 2; }
                             }
                             ActionButton {
-                                text: "IMAP";
+                                text: "Pakai Gmail";
                                 compact: true;
                                 variant: "ghost";
                                 clicked => { root.domain-modal-tab = 3; }
@@ -594,7 +594,7 @@ export component DomainManagerModal inherits Rectangle {
                         alignment: space-between;
 
                         Text {
-                            text: "Auto-CF aktif · NS Rumahweb: " + root.cf-ns1 + (root.cf-ns2 != "" ? " , " + root.cf-ns2 : "");
+                            text: "Tempel di Rumahweb: " + root.cf-ns1 + (root.cf-ns2 != "" ? " , " + root.cf-ns2 : "");
                             color: #C9F6FA;
                             font-size: 11.5px;
                             font-weight: 500;
@@ -606,14 +606,14 @@ export component DomainManagerModal inherits Rectangle {
                         HorizontalLayout {
                             spacing: 5px;
                             ActionButton {
-                                text: "NS1";
+                                text: "Salin 1";
                                 icon: "copy";
                                 compact: true;
                                 variant: "secondary";
                                 clicked => { root.copy-text("Nameserver 1", root.cf-ns1); }
                             }
                             if root.cf-ns2 != "": ActionButton {
-                                text: "NS2";
+                                text: "Salin 2";
                                 icon: "copy";
                                 compact: true;
                                 variant: "secondary";
@@ -661,7 +661,7 @@ export component DomainManagerModal inherits Rectangle {
                             spacing: 6px;
 
                             Text {
-                                text: "Belum ada domain sendiri";
+                                text: "Belum ada domain";
                                 color: Theme.text-primary;
                                 font-size: 13.5px;
                                 font-weight: 600;
@@ -669,7 +669,7 @@ export component DomainManagerModal inherits Rectangle {
                             }
 
                             Text {
-                                text: "Masukkan satu atau beberapa domain di atas, lalu hubungkan Server Tmail (Cloudflare Worker) atau Inbox IMAP agar kode verifikasi terbaca otomatis.";
+                                text: "Ketik nama domain Anda di atas, lalu klik Tambah.";
                                 color: Theme.text-muted;
                                 font-size: 12px;
                                 horizontal-alignment: center;
@@ -841,7 +841,7 @@ export component DomainManagerModal inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
                                 Text {
-                                    text: "Server IMAP";
+                                    text: "Layanan Email";
                                     color: Theme.text-secondary;
                                     font-size: 12px;
                                     font-weight: 600;
@@ -855,7 +855,7 @@ export component DomainManagerModal inherits Rectangle {
                                 VerticalLayout {
                                     alignment: center;
                                     Text {
-                                        text: "Preset:";
+                                        text: "Pilih:";
                                         color: Theme.text-muted;
                                         font-size: 11.5px;
                                     }
@@ -906,7 +906,7 @@ export component DomainManagerModal inherits Rectangle {
                                 horizontal-stretch: 3;
                                 spacing: 6px;
                                 Text {
-                                    text: "IMAP Host";
+                                    text: "Alamat Server";
                                     color: Theme.text-secondary;
                                     font-size: 12px;
                                     font-weight: 500;
@@ -921,7 +921,7 @@ export component DomainManagerModal inherits Rectangle {
                                 horizontal-stretch: 1;
                                 spacing: 6px;
                                 Text {
-                                    text: "Port TLS";
+                                    text: "Port";
                                     color: Theme.text-secondary;
                                     font-size: 12px;
                                     font-weight: 500;
@@ -934,7 +934,7 @@ export component DomainManagerModal inherits Rectangle {
                         }
                     }
 
-                    // Bagian 2: Akun Catch-All
+                    // Bagian 2: Akun Email Penerima
                     HorizontalLayout {
                         spacing: 12px;
 
@@ -942,7 +942,7 @@ export component DomainManagerModal inherits Rectangle {
                             horizontal-stretch: 1;
                             spacing: 6px;
                             Text {
-                                text: "Email Catch-All";
+                                text: "Alamat Email";
                                 color: Theme.text-secondary;
                                 font-size: 12px;
                                 font-weight: 500;
@@ -957,27 +957,27 @@ export component DomainManagerModal inherits Rectangle {
                             horizontal-stretch: 1;
                             spacing: 6px;
                             Text {
-                                text: "App Password IMAP";
+                                text: "Sandi Aplikasi (16 huruf)";
                                 color: Theme.text-secondary;
                                 font-size: 12px;
                                 font-weight: 500;
                             }
                             TextField {
-                                placeholder: "16 huruf App Password Gmail";
+                                placeholder: "Sandi Aplikasi dari pengaturan Google";
                                 secret: true;
                                 text <=> root.imap-password;
                             }
                         }
                     }
 
-                    // Bagian 3: Tombol Aksi (lebar stabil, tidak meloncat saat status muncul)
+                    // Bagian 3: Tombol Aksi
                     HorizontalLayout {
                         alignment: start;
                         spacing: 10px;
 
                         ActionButton {
                             min-width: 136px;
-                            text: root.imap-testing ? "Menguji..." : "Tes Koneksi";
+                            text: root.imap-testing ? "Mengecek..." : "Cek Koneksi";
                             icon: "refresh";
                             variant: "secondary";
                             enabled: !root.imap-testing;
@@ -988,7 +988,7 @@ export component DomainManagerModal inherits Rectangle {
 
                         ActionButton {
                             min-width: 136px;
-                            text: "Simpan IMAP";
+                            text: "Simpan";
                             icon: "check";
                             variant: "primary";
                             enabled: !root.imap-testing;
@@ -1074,7 +1074,7 @@ export component DomainManagerModal inherits Rectangle {
                                     alignment: space-between;
 
                                     Text {
-                                        text: "Panduan DNS Rumahweb & App Password";
+                                        text: "Cara menghubungkan dengan Gmail (opsional)";
                                         color: Theme.text-primary;
                                         font-size: 12.5px;
                                         font-weight: 600;
@@ -1200,7 +1200,7 @@ export component DomainManagerModal inherits Rectangle {
                 spacing: 12px;
 
                 Text {
-                    text: "Domain yang ditolak z.ai otomatis dijeda 7 hari. Setelah aktif kembali, domain akan dijeda lagi bila masih ditolak.";
+                    text: "Domain yang sempat ditolak sementara oleh Z.ai otomatis istirahat 7 hari, lalu bisa dipakai lagi sendiri.";
                     color: Theme.text-secondary;
                     font-size: 12.5px;
                     wrap: word-wrap;
