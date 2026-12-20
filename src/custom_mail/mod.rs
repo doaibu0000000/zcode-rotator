@@ -4,6 +4,7 @@ pub mod cf_worker_template;
 pub mod cli;
 pub mod dns;
 pub mod imap;
+pub mod mailboxes;
 pub mod otp;
 pub mod worker_api;
 
