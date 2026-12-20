@@ -594,6 +594,23 @@ pub async fn check_verify_once(source: MailSource, recipient: &str, token: &str)
     list_verify_links(source, recipient, token).await.into_iter().next()
 }
 
+/// Long-poll PUSH instan khusus CustomWorker (Durable Object v3): menahan koneksi hingga email masuk
+/// (<150ms latensi dari Cloudflare Email Routing, tanpa polling loop maupun delay KV 15–60 dtk).
+pub async fn wait_verify_links_custom_worker(
+    recipient: &str,
+    token: &str,
+    wait_sec: u64,
+    exclude_tokens: &[String],
+) -> Vec<(String, String)> {
+    crate::custom_mail::worker_api::worker_wait_verify_links(
+        recipient,
+        token,
+        wait_sec,
+        exclude_tokens,
+    )
+    .await
+}
+
 pub async fn tmail_list_emails(recipient: &str, token: &str) -> Option<Value> {
     let r = tmail_fetch(
         &format!("/api/emails/list?recipient={}", urlencoding_escape(recipient)),

@@ -534,6 +534,21 @@ pub fn parse_message_summary(recipient: &str, item: &Value) -> Option<InboxMessa
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string(),
+        otp_code: item
+            .get("otp_code")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        verify_link: item
+            .get("verify_link")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        zai_verify_link: item
+            .get("zai_verify_link")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
         ..Default::default()
     };
     msg.enrich();
@@ -657,8 +672,13 @@ pub async fn worker_list_messages(
         let Some(mut msg) = parse_message_summary(&rec, it) else {
             continue;
         };
+        // Jalur cepat Worker v2: bila zai_verify_link sudah tertanam di KV metadata,
+        // LEWATI fetch_message_detail (/api/emails/detail -> kv.get) agar tidak kena
+        // propagasi KV eventual consistency 30-60 dtk dan hemat 1 HTTP roundtrip!
         let need_detail = idx < max_details
-            && (msg.body_text.is_empty() && msg.body_html.is_empty());
+            && msg.zai_verify_link.is_none()
+            && msg.body_text.is_empty()
+            && msg.body_html.is_empty();
         if need_detail {
             if let Some(det) =
                 fetch_message_detail(&base, api_key, &rec, &msg.id, token, password, use_v1).await
@@ -701,6 +721,10 @@ pub async fn worker_list_verify_links(recipient: &str, token: &str) -> Vec<(Stri
     else {
         return Vec::new();
     };
+    extract_verify_links_from_messages(msgs)
+}
+
+fn extract_verify_links_from_messages(msgs: Vec<InboxMessage>) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut seen_tokens = HashSet::new();
     for m in msgs {
@@ -716,6 +740,86 @@ pub async fn worker_list_verify_links(recipient: &str, token: &str) -> Vec<(Stri
         out.push((link, m.subject));
     }
     out
+}
+
+/// Long-poll PUSH instan ke Worker v3 Durable Object (`/api/emails/wait?wait=...&want=verify`).
+/// Begitu email Z.ai tiba di Cloudflare Email Routing, Durable Object langsung membangunkan
+/// koneksi ini dalam <150ms (0ms delay KV & 0ms interval poll!).
+/// Bila server masih Worker versi lama (HTTP 404), otomatis jatuh balik ke `worker_list_verify_links`.
+pub async fn worker_wait_verify_links(
+    recipient: &str,
+    token: &str,
+    wait_sec: u64,
+    exclude_tokens: &[String],
+) -> Vec<(String, String)> {
+    let cfg = load_config();
+    if !cfg.worker_ready() {
+        return Vec::new();
+    }
+    let base = normalize_worker_url(&cfg.worker_url);
+    if base.is_empty() {
+        return Vec::new();
+    }
+    let rec = recipient.trim().to_lowercase();
+    let wsec = wait_sec.clamp(2, 22);
+    let mut path = format!(
+        "/api/emails/wait?recipient={}&wait={}&want=verify",
+        urlencode(&rec),
+        wsec
+    );
+    if !exclude_tokens.is_empty() {
+        let joined = exclude_tokens.join(",");
+        path.push_str(&format!("&exclude={}", urlencode(&joined)));
+    }
+    let r = worker_fetch(
+        &base,
+        &path,
+        None,
+        &cfg.worker_api_key,
+        token,
+        "",
+        &[],
+        (wsec + 8) * 1000,
+    )
+    .await;
+    if r.status == 404 {
+        return worker_list_verify_links(recipient, token).await;
+    }
+    if r.status != 200 {
+        return Vec::new();
+    }
+    let items = r
+        .json
+        .as_ref()
+        .and_then(|j| {
+            j.get("emails")
+                .or_else(|| j.get("messages"))
+                .and_then(|v| v.as_array())
+        })
+        .cloned()
+        .unwrap_or_default();
+    let mut msgs = Vec::new();
+    for (idx, it) in items.iter().enumerate() {
+        let Some(mut msg) = parse_message_summary(&rec, it) else {
+            continue;
+        };
+        if idx < 6 && msg.zai_verify_link.is_none() && msg.body_text.is_empty() && msg.body_html.is_empty() {
+            if let Some(det) =
+                fetch_message_detail(&base, &cfg.worker_api_key, &rec, &msg.id, token, "", false).await
+            {
+                if let Some(t) = det.get("body_text").or_else(|| det.get("text")).and_then(|v| v.as_str()) {
+                    msg.body_text = t.to_string();
+                }
+                if let Some(h) = det.get("body_html").or_else(|| det.get("html")).and_then(|v| v.as_str()) {
+                    msg.body_html = h.to_string();
+                }
+                msg.zai_verify_link = None;
+                msg.enrich();
+            }
+        }
+        msgs.push(msg);
+    }
+    extract_verify_links_from_messages(msgs)
 }
 
 #[cfg(test)]
@@ -775,6 +879,23 @@ mod tests {
         assert_eq!(
             parsed.zai_verify_link,
             Some("https://chat.z.ai/auth/verify?token=tok_WORKER123&email=andi.wijaya42%40alamsari.my.id".to_string())
+        );
+
+        // Metadata-only summary dari Worker v2 (tanpa body_text/body_html) langsung punya link & OTP
+        let meta_only = json!({
+            "id": "m-2",
+            "sender": "noreply@z.ai",
+            "subject": "Verify your email",
+            "preview": "Click to verify",
+            "zai_verify_link": "https://chat.z.ai/auth/verify?token=tok_INSTANT99&email=andi.wijaya42%40alamsari.my.id",
+            "otp_code": "654321",
+            "received_at": "2026-12-20T06:01:00Z"
+        });
+        let p2 = parse_message_summary(&mb.email, &meta_only).unwrap();
+        assert_eq!(p2.otp_code, Some("654321".to_string()));
+        assert_eq!(
+            p2.zai_verify_link,
+            Some("https://chat.z.ai/auth/verify?token=tok_INSTANT99&email=andi.wijaya42%40alamsari.my.id".to_string())
         );
     }
 }
