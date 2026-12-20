@@ -62,7 +62,7 @@ ZCode Rotator/
 | `src/cmds_login.rs` | — | `login` terbantu (CDP), `add`, `addmail`, `refresh` |
 | `src/cmds_referral.rs` | — | Referral bind-code, `--daftar`, `--status`, scene captcha auth (`CHAT_CAPTCHA_SCENE`) |
 | `src/cmds_proxy.rs` | — | Pool proxy Webshare (`proxy.json`), cooldown 24 jam (`proxy-usage.json`) |
-| `src/custom_mail/` | `mod.rs`, `dns.rs`, `otp.rs`, `worker_api.rs`, `cf_api.rs`, `cf_worker_template.rs`, `mailboxes.rs`, `imap.rs`, `cli.rs` | Multi-domain sendiri setara `tmailgo.com`: Auto-Provisioner Cloudflare API v4 1-klik (`cf_api.rs`: KV, deploy Worker, Zone, Email Routing Catch-All) + Worker API + ekstraktor OTP/link + vault mailbox lokal + fallback IMAP TLS 993 |
+| `src/custom_mail/` | `mod.rs`, `dns.rs`, `otp.rs`, `worker_api.rs`, `cf_api.rs`, `cf_worker_template.rs`, `mailboxes.rs`, `imap.rs`, `cli.rs` | Multi-domain sendiri setara `tmailgo.com`: inspeksi DNS MX & Nameserver langsung (`dns.rs`), Auto-Provisioner Cloudflare API v4 1-klik (`cf_api.rs`: KV, deploy Worker, Zone, Email Routing Catch-All), Worker API, ekstraktor OTP/link, vault mailbox lokal, dan fallback IMAP TLS 993 |
 | `src/subagents.rs` | — | Sinkronisasi konfigurasi subagents ZCode (`AGENTS.md` & builtin overrides) |
 | `src/menu.rs` | — | Menu interaktif console klasik (`zr cli` / `zr menu-cli`) |
 | `src/cfg.rs` | — | Load `config.json` (tahan BOM), path `data/`, migrasi 1x |
@@ -75,7 +75,7 @@ ZCode Rotator/
 | `src/winutil.rs` | — | Win32 console VT, ikon taskbar (`WM_SETICON` + `AppUserModel.*`), shortcut `.lnk`, non-elevated launch |
 | `src/logging.rs` | — | Logger harian `data/logs/rotator-YYYY-MM-DD.log`, `STEP` breadcrumbs |
 | `src/sysproxy.rs` | — | Pembersih sekali jalan sisa proxy sistem WinINET versi lama |
-| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + modal Domain Email 3 tab ringkas: `Domain`, `Koneksi`, `Diblokir`; email & OTP berjalan otomatis di latar) |
+| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + modal Domain Email 3 tab ringkas: `Domain` dengan panel detail/panduan `domain_detail_panel.slint`, `Koneksi`, `Diblokir`; email & OTP berjalan otomatis di latar) |
 | `cloudflare-tmail-worker/` | `worker.js`, `wrangler.toml`, `README.md` | Cloudflare Email Routing Catch-All Worker siap deploy (zero-dependency, API 100% identik `tmailgo.com`, tertanam di `zr.exe` untuk 1-klik export/salin) |
 
 ---
