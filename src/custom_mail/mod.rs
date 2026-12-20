@@ -4,6 +4,7 @@ pub mod cli;
 pub mod dns;
 pub mod imap;
 pub mod otp;
+pub mod worker_api;
 
 pub use cli::cmd_domain;
 pub use dns::{cached_mx_result, check_domain_mx};
