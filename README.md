@@ -22,7 +22,7 @@
 
 - **Rotasi Kuota Otomatis (0ms Failover)** — Memantau sisa kuota model (`GLM-5.4` / `GLM-5.3-Flash`) dan langsung mengganti akun saat mencapai ambang batas.
 - **Hot-Switch Tanpa Restart** — Pindah akun langsung di aplikasi ZCode yang sedang terbuka, riwayat chat tetap utuh.
-- **Buat Akun Otomatis & Email OTP Domain Sendiri** — Dukung `tmailgo.com` maupun **domain sendiri** dengan **Auto-Setup Cloudflare 1-Klik** (cukup masukkan Cloudflare API Token sekali — otomatis deploy Worker, buat KV, daftarkan domain, nyalakan Email Routing & Catch-All tanpa buka dashboard) serta tab **Email & OTP** (ekstrak kode OTP & link verifikasi otomatis 1-klik) dan fallback IMAP TLS 993.
+- **Buat Akun Otomatis & Domain Sendiri** — Dukung domain bawaan maupun **domain sendiri** dengan **Sambungkan Otomatis Cloudflare 1-Klik** (cukup tempel kunci Cloudflare sekali — otomatis pasang Worker, KV, domain & penerima email); pembuatan alamat email dan pembacaan kode/link verifikasi berjalan penuh di latar belakang tanpa ribet.
 - **Pemulihan Sesi & Klaim Plan** — Pulihkan token sesi yang kedaluwarsa lewat API tanpa login ulang dan pantau/klaim Start Plan otomatis.
 - **Export / Import Terenkripsi** — Pindahkan seluruh daftar akun ke PC Windows lain dengan satu file terenkripsi.
 - **Katalog MCP, CLI, Skills & Subagents** — Kelola integrasi developer ZCode langsung dari antarmuka aplikasi.

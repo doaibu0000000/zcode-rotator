@@ -362,7 +362,7 @@ export component DomainWorkerTab inherits Flickable {
 
                 if root.worker-guide-open: VerticalLayout {
                     padding: 14px;
-                    spacing: 12px;
+                    spacing: 10px;
 
                     VerticalLayout {
                         spacing: 6px;
@@ -376,21 +376,6 @@ export component DomainWorkerTab inherits Flickable {
                             placeholder: "https://zcode-tmail.akunanda.workers.dev";
                             text <=> root.worker-url;
                             clearable: true;
-                        }
-                    }
-
-                    VerticalLayout {
-                        spacing: 6px;
-                        Text {
-                            text: "Sandi Server (Opsional)";
-                            color: Theme.text-secondary;
-                            font-size: 12px;
-                            font-weight: 600;
-                        }
-                        TextField {
-                            placeholder: "Kosongkan bila tidak memakai sandi tambahan";
-                            secret: true;
-                            text <=> root.worker-api-key;
                         }
                     }
 
@@ -416,22 +401,12 @@ export component DomainWorkerTab inherits Flickable {
                             }
                         }
 
-                        HorizontalLayout {
-                            spacing: 6px;
-                            ActionButton {
-                                text: "Salin Kode";
-                                icon: "copy";
-                                compact: true;
-                                variant: "accent-soft";
-                                clicked => { root.copy-worker-code(); }
-                            }
-                            ActionButton {
-                                text: "Export";
-                                icon: "download";
-                                compact: true;
-                                variant: "secondary";
-                                clicked => { root.export-worker(); }
-                            }
+                        ActionButton {
+                            text: "Salin Kode";
+                            icon: "copy";
+                            compact: true;
+                            variant: "accent-soft";
+                            clicked => { root.copy-worker-code(); }
                         }
                     }
 

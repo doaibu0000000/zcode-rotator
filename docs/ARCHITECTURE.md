@@ -75,7 +75,7 @@ ZCode Rotator/
 | `src/winutil.rs` | — | Win32 console VT, ikon taskbar (`WM_SETICON` + `AppUserModel.*`), shortcut `.lnk`, non-elevated launch |
 | `src/logging.rs` | — | Logger harian `data/logs/rotator-YYYY-MM-DD.log`, `STEP` breadcrumbs |
 | `src/sysproxy.rs` | — | Pembersih sekali jalan sisa proxy sistem WinINET versi lama |
-| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + modal dialog terpisah termasuk `domain_worker_tab.slint` & `domain_otp_tab.slint`) |
+| `ui/` | `app.slint`, `theme.slint`, `components.slint`, `views/*`, `dialogs/*` | Antarmuka desktop Slint modular (7 tab view + modal Domain Email 3 tab ringkas: `Domain`, `Koneksi`, `Diblokir`; email & OTP berjalan otomatis di latar) |
 | `cloudflare-tmail-worker/` | `worker.js`, `wrangler.toml`, `README.md` | Cloudflare Email Routing Catch-All Worker siap deploy (zero-dependency, API 100% identik `tmailgo.com`, tertanam di `zr.exe` untuk 1-klik export/salin) |
 
 ---
