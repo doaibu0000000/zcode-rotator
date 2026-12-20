@@ -128,6 +128,53 @@ async function getKvJson(kv, key, fallback = null) {
   }
 }
 
+function encodeCapability(domains) {
+  const payload = JSON.stringify({ d: domains, exp: Date.now() + 180_000 });
+  return `cap_${btoa(payload).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+
+function decodeCapability(cap) {
+  const raw = String(cap || "").trim();
+  if (!raw.startsWith("cap_")) return null;
+  try {
+    const b64 = raw.slice(4).replace(/-/g, "+").replace(/_/g, "/");
+    const parsed = JSON.parse(atob(b64));
+    if (!parsed || !Array.isArray(parsed.d) || parsed.d.length === 0) return null;
+    if (typeof parsed.exp === "number" && Date.now() > parsed.exp) return null;
+    return parsed.d.map(normalizeDomain).filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+// Gunakan kv.list() (TIDAK terkena negative edge cache 60 dtk seperti kv.get("idx:...")!)
+// agar email verifikasi yang baru masuk langsung terbaca dalam ~1 detik.
+async function listRecipientMessages(kv, recipient) {
+  const prefix = `msg:${recipient}:`;
+  const listed = await kv.list({ prefix, limit: MAX_MESSAGES_PER_BOX });
+  const emails = [];
+  for (const k of listed.keys || []) {
+    if (k.metadata && k.metadata.id) {
+      emails.push(k.metadata);
+    } else {
+      const legacy = await getKvJson(kv, k.name, null);
+      if (legacy && legacy.id) {
+        emails.push({
+          id: legacy.id,
+          sender: legacy.sender || "",
+          sender_name: legacy.sender_name || "",
+          subject: legacy.subject || "",
+          preview: legacy.preview || "",
+          is_read: Boolean(legacy.is_read),
+          received_at: legacy.received_at || "",
+        });
+      }
+    }
+  }
+  emails.sort((a, b) => String(b.received_at || "").localeCompare(String(a.received_at || "")));
+  return emails;
+}
+
 async function listAllDomains(env) {
   const set = new Set();
   const envRaw = String(env?.DOMAINS || "");
@@ -391,7 +438,9 @@ export default {
     const bodyHtml = acc.html.join("\n").trim();
     const preview = (bodyText || stripHtmlPreview(bodyHtml)).replace(/\s+/g, " ").trim().slice(0, 180);
 
-    const id = `${Date.now()}_${randomHex(5)}`;
+    // Gunakan timestamp terbalik agar kv.list() langsung mengembalikan pesan TERBARU lebih dulu.
+    const revTs = String(Math.max(0, 9999999999999 - Date.now())).padStart(13, "0");
+    const id = `${revTs}_${randomHex(5)}`;
     const receivedAt = new Date().toISOString();
     const ttl = retentionTtlSeconds(env);
 
@@ -408,24 +457,20 @@ export default {
       received_at: receivedAt,
     };
 
-    await kv.put(`msg:${recipient}:${id}`, JSON.stringify(fullMsg), { expirationTtl: ttl });
-
-    const idxKey = `idx:${recipient}`;
-    const existing = await getKvJson(kv, idxKey, []);
-    const list = Array.isArray(existing) ? existing : [];
-    list.unshift({
+    const summary = {
       id,
-      sender,
-      sender_name: senderName,
-      subject,
-      preview,
+      sender: sender.slice(0, 120),
+      sender_name: senderName.slice(0, 80),
+      subject: subject.slice(0, 160),
+      preview: preview.slice(0, 180),
       is_read: false,
       received_at: receivedAt,
+    };
+
+    await kv.put(`msg:${recipient}:${id}`, JSON.stringify(fullMsg), {
+      expirationTtl: ttl,
+      metadata: summary,
     });
-    if (list.length > MAX_MESSAGES_PER_BOX) {
-      list.length = MAX_MESSAGES_PER_BOX;
-    }
-    await kv.put(idxKey, JSON.stringify(list), { expirationTtl: ttl });
   },
 
   // 2) HTTP JSON API — 100% kompatibel tmailgo.com Web API & Developer API v1
@@ -517,19 +562,17 @@ export default {
         if (pool.length === 0) {
           return jsonResp({ error: "no_domains", message: "Belum ada domain aktif." }, 400);
         }
-        const cap = `cap_${randomHex(16)}`;
-        await kv.put(`cap:${cap}`, JSON.stringify({ domains: pool }), { expirationTtl: 120 });
+        const cap = encodeCapability(pool);
         return jsonResp({ status: "prepared", capability: cap });
       }
 
       let pool = allDomains;
       if (phase === "commit" && body.capability) {
-        const savedCap = await getKvJson(kv, `cap:${body.capability}`, null);
-        if (!savedCap || !Array.isArray(savedCap.domains) || savedCap.domains.length === 0) {
+        const decoded = decodeCapability(body.capability);
+        if (!decoded || decoded.length === 0) {
           return jsonResp({ error: "invalid_capability", message: "Capability kedaluwarsa." }, 400);
         }
-        pool = savedCap.domains;
-        await kv.delete(`cap:${body.capability}`);
+        pool = decoded;
       } else if (Array.isArray(body.domains) && body.domains.length > 0) {
         pool = body.domains.map(normalizeDomain).filter(Boolean);
       }
@@ -609,8 +652,7 @@ export default {
       if (!auth.ok) {
         return jsonResp({ error: "session_required", message: "Token atau password mailbox diperlukan." }, 401);
       }
-      const list = await getKvJson(kv, `idx:${recipient}`, []);
-      const emails = Array.isArray(list) ? list : [];
+      const emails = await listRecipientMessages(kv, recipient);
       const extra = auth.freshToken ? { "x-mailbox-token": auth.freshToken } : {};
       return jsonResp({ address: recipient, emails, messages: emails }, 200, extra);
     }
@@ -648,11 +690,6 @@ export default {
       }
       if (request.method === "DELETE") {
         await kv.delete(`msg:${recipient}:${id}`);
-        const list = await getKvJson(kv, `idx:${recipient}`, []);
-        if (Array.isArray(list)) {
-          const next = list.filter((m) => m.id !== id);
-          await kv.put(`idx:${recipient}`, JSON.stringify(next), { expirationTtl: retentionTtlSeconds(env) });
-        }
         return jsonResp({ deleted: true, id });
       }
       const msg = await getKvJson(kv, `msg:${recipient}:${id}`, null);
