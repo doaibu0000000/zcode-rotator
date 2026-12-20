@@ -342,7 +342,7 @@ pub(super) fn wire_domain_callbacks(
                             .await
                             {
                                 if n > 0 {
-                                    ok_msg.push_str(&format!(" Â· {} domain tersinkron", n));
+                                    ok_msg.push_str(&format!(" · {} domain tersinkron", n));
                                 }
                             }
                         }
@@ -407,9 +407,9 @@ pub(super) fn wire_domain_callbacks(
         app.on_domain_copy_worker_code(move || {
             let ok = winutil::copy_to_clipboard(custom_mail::cf_worker_template::WORKER_JS);
             let msg = if ok {
-                String::from("Kode worker.js disalin ke clipboard â€” siap tempel di Cloudflare Worker!")
+                String::from("Kode worker.js disalin ke clipboard — siap tempel di Cloudflare Worker!")
             } else {
-                String::from("Gagal menyalin ke clipboard â€” pakai tombol Export Folder.")
+                String::from("Gagal menyalin ke clipboard — pakai tombol Export Folder.")
             };
             if let Some(app) = weak.upgrade() {
                 app.set_worker_status_text(SharedString::from(&msg));
@@ -466,7 +466,7 @@ pub(super) fn wire_domain_callbacks(
                                     "IMAP"
                                 }));
                                 apply_mailboxes_to_ui(&app);
-                                apply_inbox_messages_to_ui(&app, &[], "Inbox siap â€” klik Cek Inbox saat kode dikirim");
+                                apply_inbox_messages_to_ui(&app, &[], "Inbox siap — klik Cek Inbox saat kode dikirim");
                             }
                         });
                         show_toast(w, st, rt2, format!("Email sementara dibuat: {}", em), 1);
@@ -515,7 +515,7 @@ pub(super) fn wire_domain_callbacks(
                                     "IMAP"
                                 }));
                                 apply_mailboxes_to_ui(&app);
-                                apply_inbox_messages_to_ui(&app, &[], "Inbox siap â€” klik Cek Inbox");
+                                apply_inbox_messages_to_ui(&app, &[], "Inbox siap — klik Cek Inbox");
                             }
                         });
                         show_toast(w, st, rt2, format!("Email acak siap: {}", em), 1);
@@ -644,7 +644,7 @@ pub(super) fn wire_domain_callbacks(
                         let n = msgs.len();
                         let otp_found = msgs.iter().find_map(|m| m.otp_code.clone());
                         let status = if let Some(ref otp) = otp_found {
-                            format!("{} pesan Â· OTP {}", n, otp)
+                            format!("{} pesan · OTP {}", n, otp)
                         } else {
                             format!("{} pesan", n)
                         };
