@@ -1,0 +1,232 @@
+// ui/dialogs/catalog_detail_modal.slint — Modal Detail Item Katalog (MCP / CLI / Skills)
+
+import { Theme, CatalogItem } from "../theme.slint";
+import { Card, Badge, Icon, ActionButton } from "../components.slint";
+import { CatalogIcon } from "../views/catalog.slint";
+
+export component CatalogDetailModal inherits Rectangle {
+    in-out property <bool> catalog-detail-open: false;
+    in property <CatalogItem> catalog-detail-item;
+    in property <int> active-tab: 3;
+    in property <string> catalog-busy-id: "";
+
+    callback catalog-install(string);
+    callback catalog-uninstall(string);
+    callback catalog-open-repo(string);
+
+    background: Theme.bg-scrim;
+
+    TouchArea { clicked => { root.catalog-detail-open = false; } }
+
+    Card {
+        width: Math.min(510px, parent.width - 32px);
+        height: cat-detail-col.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        bg: Theme.bg-modal;
+        border-col: Theme.border-strong;
+        radius: Theme.radius-lg;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000099;
+
+        TouchArea {}
+
+        cat-detail-col := VerticalLayout {
+            alignment: start;
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    CatalogIcon {
+                        item-id: root.catalog-detail-item.id;
+                        state: root.catalog-detail-item.state;
+                        fallback-icon: root.active-tab == 3 ? "cable" : root.active-tab == 4 ? "cli" : "wand";
+                        box-size: 42px;
+                        box-radius: Theme.radius-md;
+                        icon-size: 29px;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        Text {
+                            text: root.catalog-detail-item.name;
+                            color: #F3F3F5;
+                            font-size: 16px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 0;
+                        }
+                        if root.catalog-detail-item.state != 0: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            Badge {
+                                text: root.catalog-detail-item.state-text;
+                                dot: true;
+                                fg: root.catalog-detail-item.state == 1 ? Theme.emerald : Theme.amber;
+                                bg: root.catalog-detail-item.state == 1 ? Theme.emerald-soft : Theme.amber-soft;
+                                border-col: root.catalog-detail-item.state == 1 ? Theme.emerald-border : Theme.amber-border;
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    Text {
+                        text: root.catalog-detail-item.tag;
+                        color: #9A9AA1;
+                        font-size: 12px;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 0;
+                    ActionButton {
+                        icon: "x";
+                        compact: true;
+                        variant: "ghost";
+                        clicked => { root.catalog-detail-open = false; }
+                    }
+                }
+            }
+
+            Text {
+                text: root.catalog-detail-item.desc;
+                color: #BCBCC2;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-elevated;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: "Sumber GitHub";
+                            color: #8E8E95;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "https://github.com/" + root.catalog-detail-item.repo;
+                            color: Theme.accent;
+                            font-size: 12.5px;
+                            overflow: elide;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.catalog-open-repo(root.catalog-detail-item.id); }
+                            }
+                        }
+                    }
+
+                    if root.catalog-detail-item.detail != "": VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: "Konfigurasi / Isi";
+                            color: #8E8E95;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.catalog-detail-item.detail;
+                            color: #D0D0D6;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.catalog-detail-item.has-update: VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: "Pembaruan Tersedia";
+                            color: #2CE0EB;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.catalog-detail-item.update-info != "" ? root.catalog-detail-item.update-info : "Versi terbaru tersedia di upstream";
+                            color: #EDEDED;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.catalog-detail-item.deps != "": VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: "Prasyarat (dipasang otomatis bila belum ada)";
+                            color: #8E8E95;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.catalog-detail-item.deps;
+                            color: #D0D0D6;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                ActionButton {
+                    text: "Buka GitHub";
+                    icon: "github";
+                    compact: true;
+                    variant: "secondary";
+                    clicked => { root.catalog-open-repo(root.catalog-detail-item.id); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if root.catalog-detail-item.state != 0: ActionButton {
+                    text: "Uninstall";
+                    icon: "trash";
+                    compact: true;
+                    variant: "danger-soft";
+                    enabled: root.catalog-busy-id == "";
+                    clicked => {
+                        root.catalog-detail-open = false;
+                        root.catalog-uninstall(root.catalog-detail-item.id);
+                    }
+                }
+
+                if root.catalog-detail-item.state != 1 || root.catalog-detail-item.has-update: ActionButton {
+                    text: root.catalog-detail-item.has-update ? "Update" :
+                          root.catalog-detail-item.state == 2 ? (root.catalog-detail-item.state-text == "Perlu lengkapi" ? "Lengkapi" : "Perbaiki") : "Install";
+                    icon: "download";
+                    compact: true;
+                    variant: "primary";
+                    enabled: root.catalog-busy-id == "";
+                    clicked => {
+                        root.catalog-detail-open = false;
+                        root.catalog-install(root.catalog-detail-item.id);
+                    }
+                }
+            }
+        }
+    }
+}

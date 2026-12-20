@@ -1,0 +1,248 @@
+// ui/dialogs/account_detail_modal.slint — Modal Detail Akun
+
+import { Theme, AccountItem } from "../theme.slint";
+import { Card, Badge, Icon, ActionButton, QuotaBar } from "../components.slint";
+
+export component AccountDetailModal inherits Rectangle {
+    in-out property <bool> detail-open: false;
+    in property <AccountItem> detail-account;
+    in property <bool> is-busy: false;
+
+    callback hot-switch(string);
+    callback hot-switch-with-model(string, string);
+    callback restart-switch(string);
+    callback refresh-account-session(string);
+    callback claim-account(string);
+    callback activate-account(string);
+    callback request-single-delete(string);
+
+    background: Theme.bg-scrim;
+
+    TouchArea { clicked => { root.detail-open = false; } }
+
+    Card {
+        width: Math.min(460px, parent.width - 32px);
+        height: detail-col.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        bg: Theme.bg-modal;
+        border-col: Theme.border-strong;
+        radius: Theme.radius-lg;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000099;
+
+        TouchArea {}
+
+        detail-col := VerticalLayout {
+            alignment: start;
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 10px;
+
+                VerticalLayout {
+                    spacing: 3px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        Text {
+                            text: root.detail-account.email;
+                            color: Theme.text-primary;
+                            font-size: 15.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.detail-account.is-active: VerticalLayout {
+                            alignment: center;
+                            Badge {
+                                text: "Aktif";
+                                fg: Theme.emerald;
+                                bg: Theme.emerald-soft;
+                                dot: true;
+                            }
+                        }
+                    }
+                    if root.detail-account.reset-time != "": Text {
+                        text: "Reset kuota: " + root.detail-account.reset-time;
+                        color: Theme.text-muted;
+                        font-size: 11.5px;
+                    }
+                }
+
+                ActionButton {
+                    icon: "x";
+                    compact: true;
+                    variant: "ghost";
+                    clicked => { root.detail-open = false; }
+                }
+            }
+
+            // Ringkasan Kuota
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-elevated;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    alignment: start;
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 5px;
+                            Text { text: "GLM-5.4"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                            QuotaBar {
+                                percent: root.detail-account.glm54-pct;
+                                label-text: root.detail-account.glm54-text;
+                                bar-width: 100px;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 5px;
+                            Text { text: "GLM-5.3-Flash"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                            QuotaBar {
+                                percent: root.detail-account.flash-pct;
+                                label-text: root.detail-account.flash-text;
+                                bar-width: 100px;
+                            }
+                        }
+                    }
+
+                    if root.detail-account.note != "": Text {
+                        text: root.detail-account.note;
+                        color: Theme.amber;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                }
+            }
+
+            // Pilihan Pakai Akun
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Pakai (Tanpa Restart)";
+                        icon: "zap";
+                        variant: "primary";
+                        enabled: !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.hot-switch(root.detail-account.name);
+                        }
+                    }
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Pakai + Restart";
+                        icon: "power";
+                        variant: "secondary";
+                        enabled: !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.restart-switch(root.detail-account.name);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Pakai + Kunci GLM-5.4";
+                        compact: true;
+                        variant: "accent-soft";
+                        enabled: !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.hot-switch-with-model(root.detail-account.name, "GLM-5.4");
+                        }
+                    }
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Pakai + Kunci Flash";
+                        compact: true;
+                        variant: "accent-soft";
+                        enabled: !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.hot-switch-with-model(root.detail-account.name, "GLM-5.3-Flash");
+                        }
+                    }
+                }
+            }
+
+            // Perawatan Akun
+            HorizontalLayout {
+                spacing: 8px;
+                ActionButton {
+                    horizontal-stretch: 1;
+                    text: "Perbarui Token";
+                    compact: true;
+                    variant: "secondary";
+                    enabled: !root.is-busy;
+                    clicked => {
+                        root.detail-open = false;
+                        root.refresh-account-session(root.detail-account.name);
+                    }
+                }
+                ActionButton {
+                    horizontal-stretch: 1;
+                    text: "Klaim Plan";
+                    compact: true;
+                    variant: "secondary";
+                    enabled: !root.is-busy;
+                    clicked => {
+                        root.detail-open = false;
+                        root.claim-account(root.detail-account.name);
+                    }
+                }
+                ActionButton {
+                    horizontal-stretch: 1;
+                    text: "Aktivasi Ulang";
+                    compact: true;
+                    variant: "secondary";
+                    enabled: !root.is-busy;
+                    clicked => {
+                        root.detail-open = false;
+                        root.activate-account(root.detail-account.name);
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            HorizontalLayout {
+                alignment: space-between;
+                ActionButton {
+                    text: root.detail-account.is-active ? "Sedang Dipakai" : "Hapus Akun";
+                    icon: "trash";
+                    compact: true;
+                    variant: "danger-soft";
+                    enabled: !root.detail-account.is-active && !root.is-busy;
+                    clicked => {
+                        root.detail-open = false;
+                        root.request-single-delete(root.detail-account.name);
+                    }
+                }
+                ActionButton {
+                    text: "Tutup";
+                    compact: true;
+                    variant: "ghost";
+                    clicked => { root.detail-open = false; }
+                }
+            }
+        }
+    }
+}
