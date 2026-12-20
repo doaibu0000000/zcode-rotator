@@ -67,6 +67,7 @@ impl DomainMode {
         }
     }
 
+    #[allow(dead_code)]
     pub fn label_id(self) -> &'static str {
         match self {
             DomainMode::CustomFirst => "Domain Sendiri Dulu",
@@ -77,10 +78,52 @@ impl DomainMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReceiverBackend {
+    /// Pilih otomatis: pakai Server Tmail Worker (Cloudflare) bila sudah diatur, selain itu IMAP.
+    Auto,
+    /// Pakai Server Tmail Worker (Cloudflare Email Routing — API identik tmailgo.com).
+    WorkerApi,
+    /// Pakai Inbox IMAP catch-all (TLS 993).
+    Imap,
+}
+
+impl ReceiverBackend {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReceiverBackend::Auto => "auto",
+            ReceiverBackend::WorkerApi => "worker_api",
+            ReceiverBackend::Imap => "imap",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Self {
+        match s.trim().to_lowercase().as_str() {
+            "worker" | "worker_api" | "worker-api" | "cloudflare" | "api" => {
+                ReceiverBackend::WorkerApi
+            }
+            "imap" | "imaps" => ReceiverBackend::Imap,
+            _ => ReceiverBackend::Auto,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn label_id(self) -> &'static str {
+        match self {
+            ReceiverBackend::Auto => "Otomatis (Worker → IMAP)",
+            ReceiverBackend::WorkerApi => "Server Tmail (Cloudflare Worker)",
+            ReceiverBackend::Imap => "Inbox IMAP (TLS 993)",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct CustomMailConfig {
     pub domains: Vec<String>,
     pub mode: DomainMode,
+    pub receiver_backend: ReceiverBackend,
+    pub worker_url: String,
+    pub worker_api_key: String,
     pub imap_host: String,
     pub imap_port: u16,
     pub imap_user: String,
@@ -92,6 +135,9 @@ impl Default for CustomMailConfig {
         Self {
             domains: Vec::new(),
             mode: DomainMode::CustomFirst,
+            receiver_backend: ReceiverBackend::Auto,
+            worker_url: String::new(),
+            worker_api_key: String::new(),
             imap_host: String::from("imap.gmail.com"),
             imap_port: 993,
             imap_user: String::new(),
@@ -100,12 +146,79 @@ impl Default for CustomMailConfig {
     }
 }
 
+/// Normalisasi URL endpoint Cloudflare Tmail Worker (pastikan skema https:// & tanpa slash akhir).
+pub fn normalize_worker_url(raw: &str) -> String {
+    let t = raw.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    let with_scheme = if t.starts_with("http://") || t.starts_with("https://") {
+        t.to_string()
+    } else {
+        format!("https://{}", t)
+    };
+    with_scheme.trim_end_matches('/').to_string()
+}
+
+/// Sanitasi username lokal email (selaras aturan signup tmailgo.com: lowercase alfanumerik + `.`/`_`/`-`).
+pub fn normalize_username(raw: &str) -> String {
+    let base = raw.trim().split('@').next().unwrap_or("").to_lowercase();
+    let cleaned: String = base
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+        .collect();
+    cleaned
+        .trim_matches(|c| matches!(c, '.' | '_' | '-'))
+        .chars()
+        .take(48)
+        .collect()
+}
+
 impl CustomMailConfig {
+    pub fn worker_ready(&self) -> bool {
+        let u = normalize_worker_url(&self.worker_url);
+        u.starts_with("https://") || u.starts_with("http://")
+    }
+
     pub fn imap_ready(&self) -> bool {
         !self.imap_host.trim().is_empty()
             && self.imap_port > 0
             && !self.imap_user.trim().is_empty()
             && !self.imap_password.trim().is_empty()
+    }
+
+    /// Tentukan backend penerima aktif berdasarkan preferensi user & kesiapan konfigurasi.
+    pub fn active_backend(&self) -> Option<ReceiverBackend> {
+        match self.receiver_backend {
+            ReceiverBackend::WorkerApi => {
+                if self.worker_ready() {
+                    Some(ReceiverBackend::WorkerApi)
+                } else {
+                    None
+                }
+            }
+            ReceiverBackend::Imap => {
+                if self.imap_ready() {
+                    Some(ReceiverBackend::Imap)
+                } else {
+                    None
+                }
+            }
+            ReceiverBackend::Auto => {
+                if self.worker_ready() {
+                    Some(ReceiverBackend::WorkerApi)
+                } else if self.imap_ready() {
+                    Some(ReceiverBackend::Imap)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    /// True bila minimal satu backend penerima (Cloudflare Tmail Worker atau IMAP) siap dipakai.
+    pub fn custom_ready(&self) -> bool {
+        self.active_backend().is_some()
     }
 }
 
@@ -226,6 +339,17 @@ pub(super) fn load_config_unlocked() -> CustomMailConfig {
     if let Some(m) = v.get("mode").and_then(|x| x.as_str()) {
         c.mode = DomainMode::from_str(m);
     }
+    if let Some(rb) = v.get("receiverBackend").and_then(|x| x.as_str()) {
+        c.receiver_backend = ReceiverBackend::from_str(rb);
+    }
+    if let Some(wu) = v.get("workerUrl").and_then(|x| x.as_str()) {
+        c.worker_url = normalize_worker_url(wu);
+    }
+    if let Some(wk) = v.get("workerApiKeyEnc").and_then(|x| x.as_str()) {
+        c.worker_api_key = decrypt_secret(wk);
+    } else if let Some(wk) = v.get("workerApiKey").and_then(|x| x.as_str()) {
+        c.worker_api_key = decrypt_secret(wk);
+    }
     if let Some(h) = v.get("imapHost").and_then(|x| x.as_str()) {
         let h = h.trim();
         if !h.is_empty() {
@@ -255,9 +379,17 @@ pub(super) fn save_config_unlocked(c: &CustomMailConfig) -> Result<(), String> {
     } else {
         crypt::encrypt_value(c.imap_password.trim())
     };
+    let wk_enc = if c.worker_api_key.trim().is_empty() {
+        String::new()
+    } else {
+        crypt::encrypt_value(c.worker_api_key.trim())
+    };
     let val = json!({
         "domains": c.domains,
         "mode": c.mode.as_str(),
+        "receiverBackend": c.receiver_backend.as_str(),
+        "workerUrl": normalize_worker_url(&c.worker_url),
+        "workerApiKeyEnc": wk_enc,
         "imapHost": c.imap_host.trim(),
         "imapPort": c.imap_port,
         "imapUser": c.imap_user.trim(),
@@ -331,6 +463,24 @@ pub fn save_imap_settings(host: &str, port: u16, user: &str, password: &str) -> 
     cfg.imap_port = port_clean;
     cfg.imap_user = user_clean;
     cfg.imap_password = password.trim().to_string();
+    save_config_unlocked(&cfg)
+}
+
+#[allow(dead_code)]
+pub fn save_worker_settings(url: &str, api_key: &str) -> Result<(), String> {
+    let clean_url = normalize_worker_url(url);
+    let _g = config_lock().lock().unwrap();
+    let mut cfg = load_config_unlocked();
+    cfg.worker_url = clean_url;
+    cfg.worker_api_key = api_key.trim().to_string();
+    save_config_unlocked(&cfg)
+}
+
+#[allow(dead_code)]
+pub fn set_receiver_backend(backend: ReceiverBackend) -> Result<(), String> {
+    let _g = config_lock().lock().unwrap();
+    let mut cfg = load_config_unlocked();
+    cfg.receiver_backend = backend;
     save_config_unlocked(&cfg)
 }
 
@@ -444,5 +594,43 @@ mod tests {
             ]
         );
         assert_eq!(invalid, vec!["tidakvalid"]);
+    }
+
+    #[test]
+    fn worker_url_and_username_normalization() {
+        assert_eq!(
+            normalize_worker_url("  tmail-ku.workers.dev/// "),
+            "https://tmail-ku.workers.dev"
+        );
+        assert_eq!(
+            normalize_worker_url("http://127.0.0.1:8787/"),
+            "http://127.0.0.1:8787"
+        );
+        assert_eq!(normalize_worker_url("   "), "");
+
+        assert_eq!(normalize_username("  Agung.Setia!@alamsari.my.id "), "agung.setia");
+        assert_eq!(normalize_username(".._user-01_.."), "user-01");
+    }
+
+    #[test]
+    fn active_backend_respects_auto_worker_and_imap_modes() {
+        let mut cfg = CustomMailConfig::default();
+        assert_eq!(cfg.active_backend(), None);
+        assert!(!cfg.custom_ready());
+
+        cfg.imap_user = String::from("catchall@gmail.com");
+        cfg.imap_password = String::from("abcdefghijklmnop");
+        assert_eq!(cfg.active_backend(), Some(ReceiverBackend::Imap));
+        assert!(cfg.custom_ready());
+
+        cfg.worker_url = String::from("https://tmail.workers.dev");
+        assert_eq!(cfg.active_backend(), Some(ReceiverBackend::WorkerApi));
+
+        cfg.receiver_backend = ReceiverBackend::Imap;
+        assert_eq!(cfg.active_backend(), Some(ReceiverBackend::Imap));
+
+        cfg.receiver_backend = ReceiverBackend::WorkerApi;
+        cfg.worker_url.clear();
+        assert_eq!(cfg.active_backend(), None);
     }
 }
