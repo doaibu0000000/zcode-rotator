@@ -376,8 +376,12 @@ pub async fn cmd_buat(args: &[String]) -> AResult<()> {
     crate::menu::top_margin();
     let src_label = {
         let cc = crate::custom_mail::load_config();
-        if !cc.domains.is_empty() && cc.imap_ready() && cc.mode != crate::custom_mail::DomainMode::TmailOnly {
-            format!("  Sumber email: Domain Sendiri ({})", cc.domains.len())
+        if !cc.domains.is_empty() && cc.custom_ready() && cc.mode != crate::custom_mail::DomainMode::TmailOnly {
+            let tag = match cc.active_backend() {
+                Some(crate::custom_mail::ReceiverBackend::WorkerApi) => "Worker",
+                _ => "IMAP",
+            };
+            format!("  Sumber email: Domain Sendiri ({}, {})", cc.domains.len(), tag)
         } else {
             String::from("  Sumber email: tmailgo.com")
         }

@@ -1,11 +1,14 @@
-// custom_mail/cli.rs — CLI `zr domain` (lihat/tambah/hapus domain, mode, IMAP, cek MX & jeda)
+// custom_mail/cli.rs — CLI `zr domain` (domain sendiri, Server Tmail Worker, IMAP, email/OTP & jeda)
 use super::{
-    add_domains, check_domain_mx, is_custom_domain, load_config, remove_domain,
-    save_imap_settings, set_mode, test_imap_connection, DomainMode,
+    add_domains, cf_worker_template, check_domain_mx, is_custom_domain, load_config, mailboxes,
+    remove_domain, save_imap_settings, save_worker_settings, set_mode, set_receiver_backend,
+    test_imap_connection, worker_api, DomainMode, ReceiverBackend,
 };
 use crate::logging;
+use std::path::PathBuf;
 
-/// CLI `zr domain` — lihat/tambah/hapus domain sendiri, atur mode & IMAP, cek MX & jeda blokir 1 minggu.
+/// CLI `zr domain` — lihat/tambah/hapus domain sendiri, atur Server Tmail Worker & IMAP,
+/// buat email sementara, baca OTP inbox, cek MX & jeda blokir 1 minggu.
 pub async fn cmd_domain(args: &[String]) {
     let sub = args
         .first()
@@ -40,7 +43,9 @@ pub async fn cmd_domain(args: &[String]) {
             }
             match remove_domain(target) {
                 Ok(true) => logging::outln(&format!("[OK] Domain \"{}\" dihapus.", target)),
-                Ok(false) => logging::outln(&format!("[i] Domain \"{}\" tidak ada di daftar.", target)),
+                Ok(false) => {
+                    logging::outln(&format!("[i] Domain \"{}\" tidak ada di daftar.", target))
+                }
                 Err(e) => logging::errln(&format!("[x] {}", e)),
             }
         }
@@ -55,6 +60,138 @@ pub async fn cmd_domain(args: &[String]) {
             match set_mode(mode) {
                 Ok(()) => logging::outln(&format!("[OK] Mode domain diatur ke: {}", mode.label_id())),
                 Err(e) => logging::errln(&format!("[x] {}", e)),
+            }
+        }
+        "backend" => {
+            let Some(b) = args.get(1) else {
+                logging::outln("Pemakaian: zr domain backend <auto|worker|imap>");
+                return;
+            };
+            let backend = ReceiverBackend::from_str(b);
+            match set_receiver_backend(backend) {
+                Ok(()) => logging::outln(&format!(
+                    "[OK] Penerima email diatur ke: {}",
+                    backend.label_id()
+                )),
+                Err(e) => logging::errln(&format!("[x] {}", e)),
+            }
+        }
+        "worker" => {
+            let Some(url) = args.get(1) else {
+                logging::outln("Pemakaian: zr domain worker <https://worker-anda.workers.dev> [api_key]");
+                return;
+            };
+            let key = args.get(2).map(|s| s.as_str()).unwrap_or("");
+            match save_worker_settings(url, key) {
+                Ok(()) => logging::outln("[OK] Pengaturan Server Tmail Worker tersimpan."),
+                Err(e) => logging::errln(&format!("[x] {}", e)),
+            }
+        }
+        "tes-worker" | "test-worker" => {
+            let cfg = load_config();
+            match worker_api::test_and_list_domains(&cfg.worker_url, &cfg.worker_api_key).await {
+                Ok((doms, msg)) => {
+                    logging::outln(&format!("[OK] {}", msg));
+                    if !doms.is_empty() {
+                        let _ = add_domains(&doms.join(","));
+                    }
+                    if !cfg.domains.is_empty() {
+                        if let Ok(n) = worker_api::sync_domains_to_worker(
+                            &cfg.worker_url,
+                            &cfg.worker_api_key,
+                            &cfg.domains,
+                        )
+                        .await
+                        {
+                            if n > 0 {
+                                logging::outln(&format!(
+                                    "[OK] {} domain lokal tersinkron ke Worker.",
+                                    n
+                                ));
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    logging::errln(&format!("[x] {}", e));
+                    logging::set_exit_code(1);
+                }
+            }
+        }
+        "worker-export" | "export-worker" => {
+            let cfg = load_config();
+            let dest = args
+                .get(1)
+                .map(PathBuf::from)
+                .unwrap_or_else(cf_worker_template::default_export_dir);
+            match cf_worker_template::export_worker_bundle(&dest, &cfg.domains) {
+                Ok(p) => logging::outln(&format!(
+                    "[OK] Bundel Cloudflare Tmail Worker diekspor ke: {}",
+                    p.display()
+                )),
+                Err(e) => {
+                    logging::errln(&format!("[x] {}", e));
+                    logging::set_exit_code(1);
+                }
+            }
+        }
+        "buat-email" | "signup" | "generate" => {
+            let username = args.get(1).map(|s| s.as_str()).unwrap_or("");
+            let domain = args.get(2).map(|s| s.as_str()).unwrap_or("");
+            let password = args.get(3).map(|s| s.as_str()).unwrap_or("");
+            let res = if username.is_empty() && domain.is_empty() {
+                mailboxes::generate_quick_mailbox(None).await
+            } else {
+                mailboxes::create_interactive_mailbox(username, domain, password).await
+            };
+            match res {
+                Ok(mb) => {
+                    logging::outln(&format!("[OK] Email sementara siap ({}):", mb.source));
+                    logging::outln(&format!("  Email    : {}", mb.email));
+                    logging::outln(&format!("  Password : {}", mb.password));
+                }
+                Err(e) => {
+                    logging::errln(&format!("[x] {}", e));
+                    logging::set_exit_code(1);
+                }
+            }
+        }
+        "inbox" | "otp" => {
+            let Some(email) = args.get(1) else {
+                logging::outln("Pemakaian: zr domain inbox <alamat@domain-anda.com>");
+                return;
+            };
+            let mb = mailboxes::find_mailbox(email).unwrap_or(mailboxes::SavedMailbox {
+                email: email.trim().to_lowercase(),
+                password: String::new(),
+                token: String::new(),
+                source: if load_config().worker_ready() {
+                    String::from("worker")
+                } else {
+                    String::from("imap")
+                },
+                created_at: String::new(),
+            });
+            match mailboxes::fetch_mailbox_inbox(&mb).await {
+                Ok(msgs) if msgs.is_empty() => {
+                    logging::outln(&format!("[i] Belum ada email masuk untuk {}.", mb.email));
+                }
+                Ok(msgs) => {
+                    logging::outln(&format!("Inbox {} ({} pesan):", mb.email, msgs.len()));
+                    for m in msgs {
+                        logging::outln(&format!("  - [{}] {} | {}", m.received_at, m.sender, m.subject));
+                        if let Some(otp) = &m.otp_code {
+                            logging::outln(&format!("      OTP  : {}", otp));
+                        }
+                        if let Some(link) = &m.verify_link {
+                            logging::outln(&format!("      Link : {}", link));
+                        }
+                    }
+                }
+                Err(e) => {
+                    logging::errln(&format!("[x] {}", e));
+                    logging::set_exit_code(1);
+                }
             }
         }
         "imap" => {
@@ -120,6 +257,20 @@ pub async fn cmd_domain(args: &[String]) {
             let cfg = load_config();
             let blocked = crate::cmds_buat::blocked_mail_domains_info();
             logging::outln(&format!("Mode domain : {}", cfg.mode.label_id()));
+            logging::outln(&format!("Penerima    : {}", cfg.receiver_backend.label_id()));
+            logging::outln(&format!(
+                "Worker API  : {} [{}]",
+                if cfg.worker_url.is_empty() {
+                    "-"
+                } else {
+                    &cfg.worker_url
+                },
+                if cfg.worker_ready() {
+                    "siap"
+                } else {
+                    "belum diatur"
+                }
+            ));
             logging::outln(&format!(
                 "Inbox IMAP  : {}:{} ({}) [{}]",
                 cfg.imap_host,
