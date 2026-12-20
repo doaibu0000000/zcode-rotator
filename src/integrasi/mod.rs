@@ -91,6 +91,8 @@ pub enum Resep {
         krate: &'static str,
         exe: &'static str,
     },
+    /// `rust-anything mcp` — unduh biner rilis resmi GitHub (fallback `cargo install`) + pastikan Rust/rustfmt/clippy
+    McpRustAnything,
     /// `dart mcp-server` (Dart SDK ≥ 3.9 diunduh otomatis bila belum ada)
     McpDart,
     /// `uv tool install <pkg>`, biner di ~/.local/bin (otomatis pasang uv, Python, & prasyarat terkait)
@@ -434,14 +436,31 @@ mod tests {
             assert!(ids.insert(e.id), "id ganda: {}", e.id);
             assert!(repos.insert(e.repo), "repo tampil ganda lintas tab: {}", e.repo);
         }
-        assert_eq!(katalog().iter().filter(|e| e.tab == Tab::Mcp).count(), 5);
+        assert_eq!(katalog().iter().filter(|e| e.tab == Tab::Mcp).count(), 6);
         assert_eq!(katalog().iter().filter(|e| e.tab == Tab::Cli).count(), 6);
         assert_eq!(katalog().iter().filter(|e| e.tab == Tab::Skill).count(), 2);
         // Bundel MCP & CLI membawa skill pendampingnya masing-masing
         assert!(cari("mcp-rea").unwrap().extra_skills.is_some());
+        assert!(cari("mcp-rust-anything").unwrap().extra_skills.is_some());
         assert!(cari("mcp-chrome-devtools").unwrap().extra_skills.is_some());
         assert!(cari("cli-reverse-api").unwrap().extra_skills.is_some());
         assert!(cari("cli-anything-hub").unwrap().extra_skills.is_some());
+    }
+
+    #[test]
+    fn rust_anything_asset_matcher_presisi() {
+        assert!(rust_anything_asset_cocok("rust-anything-v6.3.0-x86_64-pc-windows-msvc.zip"));
+        assert!(rust_anything_asset_cocok("rust-anything-v7.0.1-x86_64-pc-windows-msvc.zip"));
+        assert!(!rust_anything_asset_cocok("rust-anything-v6.3.0-x86_64-unknown-linux-gnu.tar.gz"));
+        assert!(!rust_anything_asset_cocok("rust-anything-v6.3.0-aarch64-apple-darwin.tar.gz"));
+        assert!(!rust_anything_asset_cocok("rust-anything_6.3.0-1_amd64.deb"));
+        assert!(!rust_anything_asset_cocok("SHA256SUMS"));
+
+        let entri = cari("mcp-rust-anything").expect("mcp-rust-anything harus ada di katalog");
+        assert_eq!(entri.tab, Tab::Mcp);
+        assert_eq!(entri.repo, "erkamyaman/rust-anything");
+        let pack = entri.extra_skills.expect("harus membawa skill rust-anything");
+        assert_eq!(pack.skills, &[("skills/rust-anything", "rust-anything")]);
     }
 
     #[test]

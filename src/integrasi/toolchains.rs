@@ -728,6 +728,67 @@ pub(super) fn rust_analyzer_tersedia() -> bool {
         .unwrap_or(false)
 }
 
+pub(super) fn rust_component_tersedia(bin: &str) -> bool {
+    if let Some(ru) = rustup_exe() {
+        if let Some(p) = keluaran(&ru, &["which", bin]) {
+            if Path::new(p.trim()).is_file() {
+                return true;
+            }
+        }
+    }
+    which(bin).is_some()
+}
+
+pub(super) fn rustfmt_clippy_tersedia() -> bool {
+    rust_component_tersedia("rustfmt") && rust_component_tersedia("clippy-driver")
+}
+
+pub(super) fn pastikan_rustfmt_clippy(rustup: Option<&Path>, cx: &Ctx) {
+    if rustfmt_clippy_tersedia() {
+        return;
+    }
+    let Some(ru) = rustup else { return };
+    (cx.log)("Memasang komponen rustfmt & clippy untuk Rust Anything…");
+    (cx.progress)("Memasang rustfmt & clippy…");
+    let _ = jalankan(ru, &["component", "add", "rustfmt", "clippy"], None, cx);
+}
+
+pub(super) fn rust_anything_asset_cocok(name: &str) -> bool {
+    name.starts_with("rust-anything-") && name.ends_with("-x86_64-pc-windows-msvc.zip")
+}
+
+pub(super) fn pasang_rust_anything_github(cx: &Ctx) -> Result<(PathBuf, String), String> {
+    if cfg!(target_arch = "aarch64") {
+        return Err("Rilis prebuilt Windows ARM64 belum tersedia — fallback ke cargo install.".into());
+    }
+    let (tag, name, url, size) = github_rilis("erkamyaman/rust-anything", &rust_anything_asset_cocok, cx)?;
+    (cx.log)(&format!("Mengunduh Rust Anything {tag} ({name})…"));
+    let kerja = folder_kerja("rust-anything");
+    let zip = kerja.0.join(&name);
+    unduh(&url, &zip, &format!("Rust Anything {tag}"), Some(size), cx)?;
+    let x = kerja.0.join("x");
+    ekstrak(&zip, &x, cx)?;
+    let src = cari_file_rek(&x, "rust-anything.exe")
+        .ok_or("rust-anything.exe tidak ditemukan di arsip rilis GitHub.")?;
+    let bin_dir = tools_bin();
+    std::fs::create_dir_all(&bin_dir).map_err(|e| format!("Gagal membuat {}: {e}", bin_dir.display()))?;
+    let dst = bin_dir.join("rust-anything.exe");
+    let tmp = bin_dir.join("rust-anything.exe.zr-tmp");
+    std::fs::copy(&src, &tmp).map_err(|e| format!("Gagal menyalin rust-anything.exe: {e}"))?;
+    let _ = std::fs::remove_file(&dst);
+    std::fs::rename(&tmp, &dst).map_err(|e| format!("Gagal memasang rust-anything.exe: {e}"))?;
+    tambah_path_user(&bin_dir, cx);
+    // Bila instalasi lama ada di ~/.cargo/bin/rust-anything.exe, selaraskan versinya agar PATH konsisten.
+    let cargo_bin_exe = cargo_home().join("bin").join("rust-anything.exe");
+    if cargo_bin_exe.is_file() && cargo_bin_exe != dst {
+        if std::fs::copy(&dst, &cargo_bin_exe).is_ok() {
+            (cx.log)(&format!("Menyelaraskan {} ke {tag}.", cargo_bin_exe.display()));
+        }
+    }
+    (cx.log)(&format!("Rust Anything {tag} dipasang di {}", dst.display()));
+    Ok((dst, tag))
+}
+
 pub(super) fn pastikan_rust(cx: &Ctx) -> Result<(PathBuf, Option<PathBuf>), String> {
     if let Some(cargo) = cargo_exe() {
         (cx.log)(&format!("Memakai Cargo: {}", cargo.display()));
