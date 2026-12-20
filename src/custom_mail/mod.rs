@@ -128,6 +128,10 @@ pub struct CustomMailConfig {
     pub receiver_backend: ReceiverBackend,
     pub worker_url: String,
     pub worker_api_key: String,
+    pub cf_api_token: String,
+    pub cf_account_id: String,
+    pub cf_worker_name: String,
+    pub cf_nameservers: Vec<String>,
     pub imap_host: String,
     pub imap_port: u16,
     pub imap_user: String,
@@ -142,6 +146,10 @@ impl Default for CustomMailConfig {
             receiver_backend: ReceiverBackend::Auto,
             worker_url: String::new(),
             worker_api_key: String::new(),
+            cf_api_token: String::new(),
+            cf_account_id: String::new(),
+            cf_worker_name: String::from("zcode-tmail"),
+            cf_nameservers: Vec::new(),
             imap_host: String::from("imap.gmail.com"),
             imap_port: 993,
             imap_user: String::new(),
@@ -182,6 +190,28 @@ impl CustomMailConfig {
     pub fn worker_ready(&self) -> bool {
         let u = normalize_worker_url(&self.worker_url);
         u.starts_with("https://") || u.starts_with("http://")
+    }
+
+    #[allow(dead_code)]
+    pub fn cf_ready(&self) -> bool {
+        !self.cf_api_token.trim().is_empty()
+    }
+
+    #[allow(dead_code)]
+    pub fn cf_worker_name_or_default(&self) -> String {
+        let cleaned: String = self
+            .cf_worker_name
+            .trim()
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
+            .collect();
+        let trimmed = cleaned.trim_matches('-');
+        if trimmed.len() >= 3 {
+            trimmed.to_string()
+        } else {
+            String::from("zcode-tmail")
+        }
     }
 
     pub fn imap_ready(&self) -> bool {
@@ -354,6 +384,28 @@ pub(super) fn load_config_unlocked() -> CustomMailConfig {
     } else if let Some(wk) = v.get("workerApiKey").and_then(|x| x.as_str()) {
         c.worker_api_key = decrypt_secret(wk);
     }
+    if let Some(tok) = v.get("cfApiTokenEnc").and_then(|x| x.as_str()) {
+        c.cf_api_token = decrypt_secret(tok);
+    } else if let Some(tok) = v.get("cfApiToken").and_then(|x| x.as_str()) {
+        c.cf_api_token = decrypt_secret(tok);
+    }
+    if let Some(aid) = v.get("cfAccountId").and_then(|x| x.as_str()) {
+        c.cf_account_id = aid.trim().to_string();
+    }
+    if let Some(wn) = v.get("cfWorkerName").and_then(|x| x.as_str()) {
+        if !wn.trim().is_empty() {
+            c.cf_worker_name = wn.trim().to_string();
+        }
+    }
+    if let Some(arr) = v.get("cfNameservers").and_then(|x| x.as_array()) {
+        for it in arr {
+            if let Some(ns) = it.as_str().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()) {
+                if !c.cf_nameservers.contains(&ns) {
+                    c.cf_nameservers.push(ns);
+                }
+            }
+        }
+    }
     if let Some(h) = v.get("imapHost").and_then(|x| x.as_str()) {
         let h = h.trim();
         if !h.is_empty() {
@@ -388,12 +440,21 @@ pub(super) fn save_config_unlocked(c: &CustomMailConfig) -> Result<(), String> {
     } else {
         crypt::encrypt_value(c.worker_api_key.trim())
     };
+    let cf_tok_enc = if c.cf_api_token.trim().is_empty() {
+        String::new()
+    } else {
+        crypt::encrypt_value(c.cf_api_token.trim())
+    };
     let val = json!({
         "domains": c.domains,
         "mode": c.mode.as_str(),
         "receiverBackend": c.receiver_backend.as_str(),
         "workerUrl": normalize_worker_url(&c.worker_url),
         "workerApiKeyEnc": wk_enc,
+        "cfApiTokenEnc": cf_tok_enc,
+        "cfAccountId": c.cf_account_id.trim(),
+        "cfWorkerName": c.cf_worker_name_or_default(),
+        "cfNameservers": c.cf_nameservers,
         "imapHost": c.imap_host.trim(),
         "imapPort": c.imap_port,
         "imapUser": c.imap_user.trim(),
@@ -477,6 +538,62 @@ pub fn save_worker_settings(url: &str, api_key: &str) -> Result<(), String> {
     let mut cfg = load_config_unlocked();
     cfg.worker_url = clean_url;
     cfg.worker_api_key = api_key.trim().to_string();
+    save_config_unlocked(&cfg)
+}
+
+#[allow(dead_code)]
+pub fn save_cf_settings(
+    api_token: &str,
+    account_id: Option<&str>,
+    worker_name: Option<&str>,
+    nameservers: Option<&[String]>,
+) -> Result<(), String> {
+    let _g = config_lock().lock().unwrap();
+    let mut cfg = load_config_unlocked();
+    cfg.cf_api_token = api_token.trim().to_string();
+    if let Some(aid) = account_id {
+        if !aid.trim().is_empty() {
+            cfg.cf_account_id = aid.trim().to_string();
+        }
+    }
+    if let Some(wn) = worker_name {
+        if !wn.trim().is_empty() {
+            cfg.cf_worker_name = wn.trim().to_string();
+        }
+    }
+    if let Some(nss) = nameservers {
+        if !nss.is_empty() {
+            cfg.cf_nameservers = nss
+                .iter()
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+    }
+    save_config_unlocked(&cfg)
+}
+
+#[allow(dead_code)]
+pub fn update_cf_cache(
+    account_id: Option<&str>,
+    worker_url: Option<&str>,
+    nameservers: Option<&[String]>,
+) -> Result<(), String> {
+    let _g = config_lock().lock().unwrap();
+    let mut cfg = load_config_unlocked();
+    if let Some(aid) = account_id.filter(|s| !s.trim().is_empty()) {
+        cfg.cf_account_id = aid.trim().to_string();
+    }
+    if let Some(wu) = worker_url.map(normalize_worker_url).filter(|s| !s.is_empty()) {
+        cfg.worker_url = wu;
+    }
+    if let Some(nss) = nameservers.filter(|n| !n.is_empty()) {
+        cfg.cf_nameservers = nss
+            .iter()
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+    }
     save_config_unlocked(&cfg)
 }
 
@@ -636,5 +753,20 @@ mod tests {
         cfg.receiver_backend = ReceiverBackend::WorkerApi;
         cfg.worker_url.clear();
         assert_eq!(cfg.active_backend(), None);
+    }
+
+    #[test]
+    fn cf_config_helpers_and_defaults() {
+        let mut cfg = CustomMailConfig::default();
+        assert!(!cfg.cf_ready());
+        assert_eq!(cfg.cf_worker_name_or_default(), "zcode-tmail");
+
+        cfg.cf_api_token = String::from("cf_tok_123456");
+        cfg.cf_worker_name = String::from("  My_Mail-Worker!! ");
+        assert!(cfg.cf_ready());
+        assert_eq!(cfg.cf_worker_name_or_default(), "mymail-worker");
+
+        cfg.cf_worker_name = String::from("--");
+        assert_eq!(cfg.cf_worker_name_or_default(), "zcode-tmail");
     }
 }
