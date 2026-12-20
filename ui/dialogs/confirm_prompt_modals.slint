@@ -1,0 +1,168 @@
+// ui/dialogs/confirm_prompt_modals.slint — Modal Konfirmasi Hapus & Prompt Interaktif
+
+import { Theme, FocusBridge } from "../theme.slint";
+import { Card, Icon, ActionButton, TextField } from "../components.slint";
+
+export component DeleteConfirmModal inherits Rectangle {
+    in property <string> delete-confirm-title: "";
+    in property <string> delete-confirm-body: "";
+
+    callback cancel-delete();
+    callback confirm-delete();
+
+    background: Theme.bg-scrim;
+
+    TouchArea { clicked => { root.cancel-delete(); } }
+
+    Card {
+        width: Math.min(400px, parent.width - 32px);
+        height: delete-col.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        bg: Theme.bg-modal;
+        border-col: Theme.rose-border;
+        radius: Theme.radius-lg;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000099;
+
+        TouchArea {}
+
+        delete-col := VerticalLayout {
+            alignment: start;
+            padding: 20px;
+            spacing: 14px;
+
+            Text {
+                text: root.delete-confirm-title;
+                color: Theme.text-primary;
+                font-size: 15.5px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: root.delete-confirm-body;
+                color: Theme.text-secondary;
+                font-size: 12.5px;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                ActionButton {
+                    text: "Batal";
+                    variant: "secondary";
+                    clicked => { root.cancel-delete(); }
+                }
+                ActionButton {
+                    text: "Hapus";
+                    icon: "trash";
+                    variant: "danger";
+                    clicked => { root.confirm-delete(); }
+                }
+            }
+        }
+    }
+}
+
+export component PromptModal inherits Rectangle {
+    in property <string> prompt-title: "Konfirmasi";
+    in property <string> prompt-message: "";
+    in-out property <string> prompt-input: "";
+    in property <bool> prompt-show-input: false;
+    in property <bool> prompt-is-alert: false;
+    in property <string> prompt-ok-label: "Lanjutkan";
+    in property <string> prompt-cancel-label: "Batal";
+
+    callback prompt-respond(bool, string);
+
+    background: Theme.bg-scrim;
+
+    TouchArea { clicked => { FocusBridge.clear-seq += 1; } }
+
+    Card {
+        width: Math.min(440px, parent.width - 32px);
+        height: prompt-col.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        bg: Theme.bg-modal;
+        border-col: root.prompt-is-alert ? Theme.amber-border : Theme.accent-border;
+        radius: Theme.radius-lg;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000099;
+
+        TouchArea { clicked => { FocusBridge.clear-seq += 1; } }
+
+        prompt-col := VerticalLayout {
+            alignment: start;
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+
+                if root.prompt-is-alert: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 8px;
+                        background: Theme.amber-soft;
+                        border-width: 1px;
+                        border-color: Theme.amber-border;
+
+                        Icon {
+                            name: "alert";
+                            size: 15px;
+                            color: Theme.amber;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.prompt-title;
+                    color: Theme.text-primary;
+                    font-size: 15px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+            }
+
+            Text {
+                text: root.prompt-message;
+                color: Theme.text-secondary;
+                font-size: 12.5px;
+                wrap: word-wrap;
+            }
+
+            if root.prompt-show-input: TextField {
+                placeholder: "Ketik jawaban...";
+                text <=> root.prompt-input;
+                accepted(v) => { root.prompt-respond(true, v); }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                ActionButton {
+                    text: root.prompt-cancel-label;
+                    variant: "secondary";
+                    clicked => { root.prompt-respond(false, ""); }
+                }
+                ActionButton {
+                    text: root.prompt-ok-label;
+                    icon: root.prompt-is-alert ? "refresh" : "";
+                    variant: "primary";
+                    clicked => { root.prompt-respond(true, root.prompt-input); }
+                }
+            }
+        }
+    }
+}
