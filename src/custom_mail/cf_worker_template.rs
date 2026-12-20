@@ -6,6 +6,7 @@
 use crate::cfg;
 use std::path::{Path, PathBuf};
 
+pub const WORKER_VERSION: u64 = 3;
 pub const WORKER_JS: &str = include_str!("../../cloudflare-tmail-worker/worker.js");
 pub const WRANGLER_TOML: &str = include_str!("../../cloudflare-tmail-worker/wrangler.toml");
 pub const WORKER_README: &str = include_str!("../../cloudflare-tmail-worker/README.md");
@@ -56,6 +57,11 @@ mod tests {
         assert!(WORKER_JS.contains("/api/v1/messages"));
         assert!(WORKER_JS.contains("kv.list("));
         assert!(WORKER_JS.contains("metadata: summary"));
+        assert!(WORKER_JS.contains("const WORKER_VERSION = 3;"));
+        assert!(WORKER_JS.contains("export class InboxDO"));
+        assert!(WORKER_JS.contains("/api/emails/wait"));
+        assert!(WORKER_JS.contains("zai_verify_link"));
+        assert!(WORKER_JS.contains("fitKvMetadata"));
     }
 
     #[test]
