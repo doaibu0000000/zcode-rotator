@@ -330,6 +330,13 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
                 app.set_domain_modal_tab(idx.clamp(0, 2));
             }
         }
+        if let Ok(det) = std::env::var("ZR_TEST_DOMAIN_DETAIL") {
+            let d = det.trim().to_string();
+            if !d.is_empty() {
+                app.set_domain_modal_tab(0);
+                handlers_domain::open_domain_detail_and_inspect(&app.as_weak(), &rt, d);
+            }
+        }
     }
     if let Ok(toast_msg) = std::env::var("ZR_TEST_TOAST") {
         let msg = toast_msg.trim().to_string();
