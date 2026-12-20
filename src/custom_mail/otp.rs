@@ -27,9 +27,14 @@ impl InboxMessage {
     /// Lengkapi field `otp_code`, `verify_link`, `verify_label`, dan `zai_verify_link`
     /// dari subject + body teks/HTML.
     pub fn enrich(&mut self) {
-        let combined_for_zai = format!("{}\n{}\n{}", self.preview, self.body_text, self.body_html);
+        let body_for_zai = if !self.body_text.trim().is_empty() || !self.body_html.trim().is_empty() {
+            format!("{}\n{}", self.body_text, self.body_html)
+        } else {
+            self.preview.clone()
+        };
         if self.zai_verify_link.is_none() {
-            self.zai_verify_link = extract_zai_verify_link(&combined_for_zai);
+            self.zai_verify_link = extract_zai_verify_link(&body_for_zai)
+                .or_else(|| extract_zai_verify_link(&self.preview));
         }
         if self.otp_code.is_none() {
             self.otp_code = extract_otp_code(&self.subject, &self.body_text, &self.body_html);
@@ -618,6 +623,27 @@ mod tests {
                     .to_string(),
                 "Verify Z.ai".to_string()
             ))
+        );
+    }
+
+    #[test]
+    fn prefers_full_body_zai_link_over_truncated_preview() {
+        let mut msg = InboxMessage {
+            id: String::from("1"),
+            recipient: String::from("reza.utami596@lapakumah.com"),
+            subject: String::from("Verify Your Email"),
+            preview: String::from(
+                "Hello reza.utami596, https://chat.z.ai/auth/verify_email?token=verify-79a20b&email=reza.utami596%40lapakumah.com&user",
+            ),
+            body_text: String::from(
+                "Hello reza.utami596,\nhttps://chat.z.ai/auth/verify_email?token=verify-79a20b&email=reza.utami596%40lapakumah.com&username=reza.utami596&language=en",
+            ),
+            ..Default::default()
+        };
+        msg.enrich();
+        assert_eq!(
+            msg.zai_verify_link.as_deref(),
+            Some("https://chat.z.ai/auth/verify_email?token=verify-79a20b&email=reza.utami596%40lapakumah.com&username=reza.utami596&language=en")
         );
     }
 }
