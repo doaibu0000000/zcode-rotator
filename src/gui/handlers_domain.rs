@@ -14,13 +14,34 @@ pub(super) fn wire_domain_callbacks(
             if let Some(app) = weak.upgrade() {
                 apply_domains_to_ui(&app);
                 load_worker_fields_to_ui(&app);
+                app.set_domain_connecting(SharedString::new());
                 app.set_cf_status_text(SharedString::new());
                 app.set_cf_status_kind(0);
                 app.set_worker_status_text(SharedString::new());
                 app.set_worker_status_kind(0);
                 app.set_domain_modal_open(true);
             }
-            let _ = (&state, &rt);
+            // Cek status domain yang belum ada di cache secara senyap agar tombol Hubungkan langsung akurat
+            let doms_to_check: Vec<String> = custom_mail::load_config()
+                .domains
+                .into_iter()
+                .filter(|d| custom_mail::cached_mx_result(d).is_none())
+                .collect();
+            if !doms_to_check.is_empty() {
+                let w_mx = weak.clone();
+                rt.spawn(async move {
+                    for d in doms_to_check {
+                        let _ = custom_mail::check_domain_mx(&d).await;
+                        let w2 = w_mx.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w2.upgrade() {
+                                apply_domains_to_ui(&app);
+                            }
+                        });
+                    }
+                });
+            }
+            let _ = &state;
         });
     }
     {
@@ -201,6 +222,74 @@ pub(super) fn wire_domain_callbacks(
                     format!("{}/{} domain siap dipakai ({} belum terhubung).", ok_cnt, total, total - ok_cnt)
                 };
                 show_toast(w, st, rt2, msg, if ok_cnt == total { 1 } else { 2 });
+            });
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_connect(move |dom| {
+            let d = dom.trim().to_string();
+            if d.is_empty() {
+                return;
+            }
+            let cfg = custom_mail::load_config();
+            if !cfg.cf_ready() {
+                if let Some(app) = weak.upgrade() {
+                    app.set_domain_modal_tab(1);
+                    app.set_cf_status_text(SharedString::from(format!(
+                        "Tempel kunci Cloudflare di atas lalu klik Aktifkan agar {} otomatis terhubung.",
+                        d
+                    )));
+                    app.set_cf_status_kind(0);
+                }
+                show_toast(
+                    weak.clone(),
+                    state.clone(),
+                    rt.clone(),
+                    format!("Masukkan kunci Cloudflare sekali di tab Koneksi untuk menghubungkan {}.", d),
+                    0,
+                );
+                return;
+            }
+            if let Some(app) = weak.upgrade() {
+                app.set_domain_connecting(SharedString::from(&d));
+            }
+            let w = weak.clone();
+            let st = state.clone();
+            let rt2 = rt.clone();
+            rt.spawn(async move {
+                let prov = custom_mail::cf_api::provision_single_domain_auto(&d).await;
+                let mx = custom_mail::check_domain_mx(&d).await;
+                let w_ui = w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_ui.upgrade() {
+                        app.set_domain_connecting(SharedString::new());
+                        apply_domains_to_ui(&app);
+                    }
+                });
+                match prov {
+                    Ok(res) => {
+                        let (msg, kind) = if mx.ok && res.catch_all_ready {
+                            (format!("{} sudah terhubung & siap dipakai!", d), 1)
+                        } else if !res.name_servers.is_empty() {
+                            (
+                                format!(
+                                    "{} sudah terdaftar di Cloudflare! Salin 2 alamat di atas ke Rumahweb lalu klik Cek Status.",
+                                    d
+                                ),
+                                2,
+                            )
+                        } else {
+                            (format!("{}: {}", d, res.note), 2)
+                        };
+                        show_toast(w, st, rt2, msg, kind);
+                    }
+                    Err(e) => {
+                        show_toast(w, st, rt2, format!("Gagal menghubungkan {}: {}", d, e), 3);
+                    }
+                }
             });
         });
     }
