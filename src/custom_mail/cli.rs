@@ -1,8 +1,8 @@
 // custom_mail/cli.rs — CLI `zr domain` (domain sendiri, Server Tmail Worker, IMAP, email/OTP & jeda)
 use super::{
-    add_domains, cf_worker_template, check_domain_mx, is_custom_domain, load_config, mailboxes,
-    remove_domain, save_imap_settings, save_worker_settings, set_mode, set_receiver_backend,
-    test_imap_connection, worker_api, DomainMode, ReceiverBackend,
+    add_domains, cf_api, cf_worker_template, check_domain_mx, is_custom_domain, load_config,
+    mailboxes, remove_domain, save_cf_settings, save_imap_settings, save_worker_settings,
+    set_mode, set_receiver_backend, test_imap_connection, worker_api, DomainMode, ReceiverBackend,
 };
 use crate::logging;
 use std::path::PathBuf;
@@ -21,6 +21,21 @@ pub async fn cmd_domain(args: &[String]) {
                 Ok((added, existing, invalid)) => {
                     if !added.is_empty() {
                         logging::outln(&format!("[OK] Domain ditambahkan: {}", added.join(", ")));
+                        if load_config().cf_ready() {
+                            for d in &added {
+                                match cf_api::provision_single_domain_auto(d).await {
+                                    Ok(res) => {
+                                        logging::outln(&format!(
+                                            "  [CF] {} ({}) -> {}",
+                                            res.domain, res.zone_status, res.note
+                                        ));
+                                    }
+                                    Err(e) => {
+                                        logging::outln(&format!("  [CF!] {}: {}", d, e));
+                                    }
+                                }
+                            }
+                        }
                     }
                     if !existing.is_empty() {
                         logging::outln(&format!("[i] Sudah ada: {}", existing.join(", ")));
@@ -129,6 +144,110 @@ pub async fn cmd_domain(args: &[String]) {
                     "[OK] Bundel Cloudflare Tmail Worker diekspor ke: {}",
                     p.display()
                 )),
+                Err(e) => {
+                    logging::errln(&format!("[x] {}", e));
+                    logging::set_exit_code(1);
+                }
+            }
+        }
+        "cf-token" => {
+            let Some(tok) = args.get(1) else {
+                logging::outln("Pemakaian: zr domain cf-token <CLOUDFLARE_API_TOKEN> [nama_worker]");
+                logging::outln(&format!("Buat token di: {}", cf_api::CF_TOKEN_CREATE_URL));
+                return;
+            };
+            let wname = args.get(2).map(|s| s.as_str());
+            match cf_api::verify_and_get_account(tok).await {
+                Ok(acc) => {
+                    if let Err(e) = save_cf_settings(tok, Some(&acc.account_id), wname, None) {
+                        logging::errln(&format!("[x] {}", e));
+                        logging::set_exit_code(1);
+                        return;
+                    }
+                    logging::outln(&format!(
+                        "[OK] Cloudflare terhubung: {} (Account ID: {})",
+                        acc.account_name, acc.account_id
+                    ));
+                    if !acc.workers_subdomain.is_empty() {
+                        logging::outln(&format!(
+                            "  Subdomain Workers: {}.workers.dev",
+                            acc.workers_subdomain
+                        ));
+                    }
+                    logging::outln("  Lanjut: zr domain cf-setup");
+                }
+                Err(e) => {
+                    logging::errln(&format!("[x] {}", e));
+                    logging::set_exit_code(1);
+                }
+            }
+        }
+        "cf-deploy" | "cf-worker" => {
+            let cfg = load_config();
+            if !cfg.cf_ready() {
+                logging::errln("[x] Cloudflare API Token belum diatur. Jalankan: zr domain cf-token <TOKEN>");
+                logging::set_exit_code(1);
+                return;
+            }
+            let wname = cfg.cf_worker_name_or_default();
+            match cf_api::provision_worker_one_click(
+                &cfg.cf_api_token,
+                &wname,
+                &cfg.domains,
+                &cfg.worker_api_key,
+            )
+            .await
+            {
+                Ok(r) => {
+                    logging::outln(&format!(
+                        "[OK] Worker '{}' terdeploy ({}) · KV {} ({})",
+                        r.worker_name,
+                        r.worker_url,
+                        r.kv_id,
+                        if r.kv_created { "baru dibuat" } else { "terhubung" }
+                    ));
+                }
+                Err(e) => {
+                    logging::errln(&format!("[x] {}", e));
+                    logging::set_exit_code(1);
+                }
+            }
+        }
+        "cf-setup" | "auto-cf" => {
+            if args.len() > 1 {
+                let joined = args[1..].join(" ");
+                let _ = add_domains(&joined);
+            }
+            let cfg = load_config();
+            if !cfg.cf_ready() {
+                logging::errln("[x] Cloudflare API Token belum diatur. Jalankan: zr domain cf-token <TOKEN>");
+                logging::set_exit_code(1);
+                return;
+            }
+            let wname = cfg.cf_worker_name_or_default();
+            match cf_api::provision_all_domains_one_click(
+                &cfg.cf_api_token,
+                &wname,
+                &cfg.domains,
+                &cfg.worker_api_key,
+            )
+            .await
+            {
+                Ok(res) => {
+                    logging::outln(&format!("[OK] {}", res.summary()));
+                    for d in &res.domains {
+                        logging::outln(&format!(
+                            "  - {:<24} [{}] {}",
+                            d.domain, d.zone_status, d.note
+                        ));
+                    }
+                    if !res.nameservers.is_empty() {
+                        logging::outln(&format!(
+                            "  Nameserver Cloudflare (tempel di Rumahweb): {}",
+                            res.nameservers.join(" , ")
+                        ));
+                    }
+                }
                 Err(e) => {
                     logging::errln(&format!("[x] {}", e));
                     logging::set_exit_code(1);
@@ -267,6 +386,19 @@ pub async fn cmd_domain(args: &[String]) {
                 },
                 if cfg.worker_ready() {
                     "siap"
+                } else {
+                    "belum diatur"
+                }
+            ));
+            logging::outln(&format!(
+                "Auto-CF API : {} [{}]",
+                if cfg.cf_nameservers.is_empty() {
+                    cfg.cf_worker_name_or_default()
+                } else {
+                    format!("NS: {}", cfg.cf_nameservers.join(", "))
+                },
+                if cfg.cf_ready() {
+                    "siap 1-klik"
                 } else {
                     "belum diatur"
                 }
