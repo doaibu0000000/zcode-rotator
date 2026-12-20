@@ -494,12 +494,11 @@ pub(super) fn wire_create_and_domain_callbacks(
         app.on_domain_test_imap(move |host, port_s, user, pass| {
             let port = port_s.trim().parse::<u16>().unwrap_or(993);
             let test_cfg = custom_mail::CustomMailConfig {
-                domains: Vec::new(),
-                mode: custom_mail::DomainMode::CustomFirst,
                 imap_host: host.trim().to_string(),
                 imap_port: port,
                 imap_user: user.trim().to_string(),
                 imap_password: pass.trim().to_string(),
+                ..Default::default()
             };
             if let Some(app) = weak.upgrade() {
                 app.set_imap_testing(true);
