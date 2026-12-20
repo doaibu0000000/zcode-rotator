@@ -14,6 +14,13 @@ export component DomainManagerModal inherits Rectangle {
     in property <[CustomDomainItem]> custom-domains;
     in property <[BlockedDomainItem]> blocked-domains;
     in property <bool> domain-mx-checking: false;
+    in-out property <string> cf-api-token: "";
+    in property <bool> cf-configured: false;
+    in property <bool> cf-busy: false;
+    in property <string> cf-ns1: "";
+    in property <string> cf-ns2: "";
+    in property <string> cf-status-text: "";
+    in property <int> cf-status-kind: 0;
     in-out property <string> worker-url: "";
     in-out property <string> worker-api-key: "";
     in property <bool> worker-configured: false;
@@ -47,6 +54,8 @@ export component DomainManagerModal inherits Rectangle {
     callback domain-remove(string);
     callback domain-set-mode(int);
     callback domain-check-mx();
+    callback domain-cf-open-token-page();
+    callback domain-cf-auto-setup(string);
     callback domain-save-worker(string, string);
     callback domain-test-worker(string, string);
     callback domain-export-worker();
@@ -569,6 +578,51 @@ export component DomainManagerModal inherits Rectangle {
                     }
                 }
 
+                // Strip ringkas 2 Nameserver Cloudflare (1-klik salin untuk Rumahweb)
+                if root.cf-ns1 != "" && root.custom-domains.length > 0: Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: #1B3538;
+                    border-width: 1px;
+                    border-color: Theme.accent-border;
+
+                    HorizontalLayout {
+                        padding-top: 7px;
+                        padding-bottom: 7px;
+                        padding-left: 11px;
+                        padding-right: 9px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        Text {
+                            text: "Auto-CF aktif · NS Rumahweb: " + root.cf-ns1 + (root.cf-ns2 != "" ? " , " + root.cf-ns2 : "");
+                            color: #C9F6FA;
+                            font-size: 11.5px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 5px;
+                            ActionButton {
+                                text: "NS1";
+                                icon: "copy";
+                                compact: true;
+                                variant: "secondary";
+                                clicked => { root.copy-text("Nameserver 1", root.cf-ns1); }
+                            }
+                            if root.cf-ns2 != "": ActionButton {
+                                text: "NS2";
+                                icon: "copy";
+                                compact: true;
+                                variant: "secondary";
+                                clicked => { root.copy-text("Nameserver 2", root.cf-ns2); }
+                            }
+                        }
+                    }
+                }
+
                 // Bagian 3: Daftar Domain Sendiri
                 VerticalLayout {
                     vertical-stretch: 1;
@@ -736,6 +790,13 @@ export component DomainManagerModal inherits Rectangle {
             // ==================== TAB 2: SERVER TMAIL (CLOUDFLARE WORKER) ====================
             if root.domain-modal-tab == 2: DomainWorkerTab {
                 vertical-stretch: 1;
+                cf-api-token <=> root.cf-api-token;
+                cf-configured: root.cf-configured;
+                cf-busy: root.cf-busy;
+                cf-ns1: root.cf-ns1;
+                cf-ns2: root.cf-ns2;
+                cf-status-text: root.cf-status-text;
+                cf-status-kind: root.cf-status-kind;
                 worker-url <=> root.worker-url;
                 worker-api-key <=> root.worker-api-key;
                 worker-configured: root.worker-configured;
@@ -743,6 +804,9 @@ export component DomainManagerModal inherits Rectangle {
                 worker-status-text: root.worker-status-text;
                 worker-status-kind: root.worker-status-kind;
                 worker-guide-open <=> root.worker-guide-open;
+                cf-open-token-page => { root.domain-cf-open-token-page(); }
+                cf-auto-setup(tok) => { root.domain-cf-auto-setup(tok); }
+                copy-text(lbl, v) => { root.copy-text(lbl, v); }
                 save-worker(u, k) => { root.domain-save-worker(u, k); }
                 test-worker(u, k) => { root.domain-test-worker(u, k); }
                 export-worker => { root.domain-export-worker(); }

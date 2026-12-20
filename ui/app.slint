@@ -98,6 +98,13 @@ export component AppWindow inherits Window {
     in property <[CustomDomainItem]> custom-domains;
     in property <[BlockedDomainItem]> blocked-domains;
     in property <bool> domain-mx-checking: false;
+    in-out property <string> cf-api-token: "";
+    in property <bool> cf-configured: false;
+    in property <bool> cf-busy: false;
+    in property <string> cf-ns1: "";
+    in property <string> cf-ns2: "";
+    in property <string> cf-status-text: "";
+    in property <int> cf-status-kind: 0;
     in-out property <string> worker-url: "";
     in-out property <string> worker-api-key: "";
     in property <bool> worker-configured: false;
@@ -219,6 +226,8 @@ export component AppWindow inherits Window {
     callback domain-remove(string);
     callback domain-set-mode(int);
     callback domain-check-mx();
+    callback domain-cf-open-token-page();
+    callback domain-cf-auto-setup(string);
     callback domain-save-worker(string, string);
     callback domain-test-worker(string, string);
     callback domain-export-worker();
@@ -814,6 +823,13 @@ export component AppWindow inherits Window {
         custom-domains: root.custom-domains;
         blocked-domains: root.blocked-domains;
         domain-mx-checking: root.domain-mx-checking;
+        cf-api-token <=> root.cf-api-token;
+        cf-configured: root.cf-configured;
+        cf-busy: root.cf-busy;
+        cf-ns1: root.cf-ns1;
+        cf-ns2: root.cf-ns2;
+        cf-status-text: root.cf-status-text;
+        cf-status-kind: root.cf-status-kind;
         worker-url <=> root.worker-url;
         worker-api-key <=> root.worker-api-key;
         worker-configured: root.worker-configured;
@@ -846,6 +862,8 @@ export component AppWindow inherits Window {
         domain-remove(d) => { root.domain-remove(d); }
         domain-set-mode(m) => { root.domain-set-mode(m); }
         domain-check-mx => { root.domain-check-mx(); }
+        domain-cf-open-token-page => { root.domain-cf-open-token-page(); }
+        domain-cf-auto-setup(tok) => { root.domain-cf-auto-setup(tok); }
         domain-save-worker(u, k) => { root.domain-save-worker(u, k); }
         domain-test-worker(u, k) => { root.domain-test-worker(u, k); }
         domain-export-worker => { root.domain-export-worker(); }

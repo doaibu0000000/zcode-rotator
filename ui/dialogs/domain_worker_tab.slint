@@ -4,6 +4,13 @@ import { Theme, FocusBridge } from "../theme.slint";
 import { Icon, ActionButton, TextField } from "../components.slint";
 
 export component DomainWorkerTab inherits Flickable {
+    in-out property <string> cf-api-token: "";
+    in property <bool> cf-configured: false;
+    in property <bool> cf-busy: false;
+    in property <string> cf-ns1: "";
+    in property <string> cf-ns2: "";
+    in property <string> cf-status-text: "";
+    in property <int> cf-status-kind: 0;
     in-out property <string> worker-url: "";
     in-out property <string> worker-api-key: "";
     in property <bool> worker-configured: false;
@@ -12,6 +19,9 @@ export component DomainWorkerTab inherits Flickable {
     in property <int> worker-status-kind: 0;
     in-out property <bool> worker-guide-open: false;
 
+    callback cf-open-token-page();
+    callback cf-auto-setup(string);
+    callback copy-text(string, string);
     callback save-worker(string, string);
     callback test-worker(string, string);
     callback export-worker();
@@ -31,38 +41,161 @@ export component DomainWorkerTab inherits Flickable {
         padding-right: 20px;
         spacing: 14px;
 
-        // Penjelasan ringkas arsitektur identik tmailgo.com
+        // Kartu Auto-Setup Cloudflare 1-Klik (tanpa buka dash.cloudflare.com lagi)
         Rectangle {
-            border-radius: Theme.radius-sm;
-            background: #1B3538;
+            border-radius: Theme.radius-md;
+            background: #232326;
             border-width: 1px;
-            border-color: Theme.accent-border;
+            border-color: root.cf-configured ? Theme.accent-border : Theme.border-default;
 
-            HorizontalLayout {
-                padding-top: 9px;
-                padding-bottom: 9px;
-                padding-left: 12px;
-                padding-right: 12px;
+            VerticalLayout {
+                padding: 12px;
                 spacing: 10px;
-                alignment: start;
 
-                VerticalLayout {
-                    alignment: center;
-                    Icon {
-                        name: "zap";
-                        size: 15px;
-                        color: #5EEBF4;
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 7px;
+                        alignment: start;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                name: "zap";
+                                size: 14px;
+                                color: #5EEBF4;
+                            }
+                        }
+
+                        Text {
+                            text: "Auto-Setup Cloudflare 1-Klik (Tanpa Buka Dashboard)";
+                            color: Theme.text-primary;
+                            font-size: 12.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+
+                        if root.cf-configured: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 3px;
+                                background: Theme.emerald;
+                            }
+                        }
+                    }
+
+                    ActionButton {
+                        text: "Buat Token";
+                        icon: "link";
+                        compact: true;
+                        variant: "accent-soft";
+                        clicked => { root.cf-open-token-page(); }
                     }
                 }
 
                 Text {
-                    text: "Cara kerja 100% sama dengan tmailgo.com (Cloudflare Email Routing Catch-All → Worker KV → API). Tanpa Gmail & tanpa App Password IMAP.";
-                    color: #C9F6FA;
-                    font-size: 12px;
-                    font-weight: 500;
+                    text: "Masukkan Cloudflare API Token sekali saja — tambah domain baru di tab Domain Sendiri otomatis pasang Zone, MX, Catch-All & deploy Worker terbaru.";
+                    color: Theme.text-muted;
+                    font-size: 11.5px;
                     wrap: word-wrap;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    TextField {
+                        horizontal-stretch: 1;
+                        placeholder: "Tempel Cloudflare API Token (Edit Workers, KV, Zone, Email Routing)";
+                        secret: true;
+                        text <=> root.cf-api-token;
+                    }
+
+                    ActionButton {
+                        min-width: 148px;
+                        text: root.cf-busy ? "Memproses..." : "Auto-Deploy & Aktifkan";
+                        icon: "sparkles";
+                        variant: "primary";
+                        enabled: !root.cf-busy;
+                        clicked => { root.cf-auto-setup(root.cf-api-token); }
+                    }
+                }
+
+                if root.cf-ns1 != "": Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: #1B3538;
+                    border-width: 1px;
+                    border-color: Theme.accent-border;
+
+                    HorizontalLayout {
+                        padding-top: 7px;
+                        padding-bottom: 7px;
+                        padding-left: 10px;
+                        padding-right: 8px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        Text {
+                            text: "Nameserver (Rumahweb): " + root.cf-ns1 + (root.cf-ns2 != "" ? " · " + root.cf-ns2 : "");
+                            color: #C9F6FA;
+                            font-size: 11.5px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                text: "NS1";
+                                icon: "copy";
+                                compact: true;
+                                variant: "secondary";
+                                clicked => { root.copy-text("Nameserver 1", root.cf-ns1); }
+                            }
+                            if root.cf-ns2 != "": ActionButton {
+                                text: "NS2";
+                                icon: "copy";
+                                compact: true;
+                                variant: "secondary";
+                                clicked => { root.copy-text("Nameserver 2", root.cf-ns2); }
+                            }
+                        }
+                    }
+                }
+
+                if root.cf-status-text != "": Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: root.cf-status-kind == 1 ? #1A2E26 :
+                        root.cf-status-kind == 2 ? #2E251A :
+                        root.cf-status-kind == 3 ? #2E1D1E : #1E1E21;
+                    border-width: 1px;
+                    border-color: root.cf-status-kind == 1 ? Theme.emerald-border :
+                        root.cf-status-kind == 2 ? Theme.amber-border :
+                        root.cf-status-kind == 3 ? Theme.rose-border : Theme.border-subtle;
+
+                    HorizontalLayout {
+                        padding-top: 7px;
+                        padding-bottom: 7px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+
+                        Text {
+                            text: root.cf-status-text;
+                            color: root.cf-status-kind == 1 ? Theme.emerald :
+                                root.cf-status-kind == 2 ? Theme.amber :
+                                root.cf-status-kind == 3 ? #F07875 : Theme.text-secondary;
+                            font-size: 11.5px;
+                            font-weight: 500;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                    }
                 }
             }
         }

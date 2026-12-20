@@ -133,6 +133,13 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
     app.set_domain_summary_kind(summary_kind);
     app.set_blocked_domain_count(blocked_items.len() as i32);
     app.set_domain_mode(cfg.mode.to_ui_index());
+    app.set_cf_configured(cfg.cf_ready());
+    app.set_cf_ns1(SharedString::from(
+        cfg.cf_nameservers.first().map(|s| s.as_str()).unwrap_or(""),
+    ));
+    app.set_cf_ns2(SharedString::from(
+        cfg.cf_nameservers.get(1).map(|s| s.as_str()).unwrap_or(""),
+    ));
     app.set_worker_configured(worker_ok);
     app.set_imap_configured(imap_ok);
     app.set_custom_domains(ModelRc::new(VecModel::from(custom_items)));
@@ -206,6 +213,14 @@ pub(super) fn apply_inbox_messages_to_ui(
 
 pub(super) fn load_imap_fields_to_ui(app: &AppWindow) {
     let cfg = custom_mail::load_config();
+    app.set_cf_api_token(SharedString::from(cfg.cf_api_token.clone()));
+    app.set_cf_configured(cfg.cf_ready());
+    app.set_cf_ns1(SharedString::from(
+        cfg.cf_nameservers.first().map(|s| s.as_str()).unwrap_or(""),
+    ));
+    app.set_cf_ns2(SharedString::from(
+        cfg.cf_nameservers.get(1).map(|s| s.as_str()).unwrap_or(""),
+    ));
     app.set_worker_url(SharedString::from(cfg.worker_url.clone()));
     app.set_worker_api_key(SharedString::from(cfg.worker_api_key.clone()));
     app.set_worker_configured(cfg.worker_ready());
