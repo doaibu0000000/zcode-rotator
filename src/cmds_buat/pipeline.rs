@@ -1,7 +1,7 @@
 // cmds_buat/pipeline.rs — Fase signup paralel, verifikasi email, finalisasi & cek Start Plan
 use super::*;
 
-/// Gerbang anti-burst ringan (350ms) antar panggilan POST /api/v1/auths/signup
+/// Gerbang anti-burst ringan (150ms) antar panggilan POST /api/v1/auths/signup
 /// ketika beberapa jendela captcha diselesaikan hampir bersamaan pada IP yang sama.
 pub(super) async fn signup_stagger_gate() {
     static GATE: std::sync::OnceLock<tokio::sync::Mutex<i64>> = std::sync::OnceLock::new();
@@ -9,8 +9,8 @@ pub(super) async fn signup_stagger_gate() {
     let mut last = m.lock().await;
     let now = logging::now_ms();
     let diff = now - *last;
-    if diff < 350 {
-        zproc::sleep_ms((350 - diff) as u64).await;
+    if diff < 150 {
+        zproc::sleep_ms((150 - diff) as u64).await;
     }
     *last = logging::now_ms();
 }
@@ -482,21 +482,25 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
             break;
         }
         let elapsed = logging::now_ms() - t0;
-        let is_custom_mail = matches!(
-            mail_source,
-            flows::MailSource::CustomImap | flows::MailSource::CustomWorker
-        );
-        let jeda_mail: i64 = if is_custom_mail {
+        let is_custom_imap = matches!(mail_source, flows::MailSource::CustomImap);
+        let is_custom_worker = matches!(mail_source, flows::MailSource::CustomWorker);
+        let jeda_mail: i64 = if is_custom_imap {
             if said_submit { 2_500 } else { 5_000 }
+        } else if is_custom_worker {
+            // Worker v3 memakai Durable Object long-poll PUSH (/api/emails/wait?wait=22):
+            // 0ms jeda awal + langsung tersambung & terbangun <150ms saat email tiba di Cloudflare!
+            if said_submit { 150 } else { 4_000 }
         } else if said_submit {
             if elapsed < 80 { 80 } else { 120 }
         } else {
             5000
         };
         let inflight = mail_inflight.load(std::sync::atomic::Ordering::Relaxed);
-        let ready_first_poll = !is_custom_mail || elapsed >= 3_000;
-        let can_poll = if is_custom_mail {
+        let ready_first_poll = !is_custom_imap || elapsed >= 3_000;
+        let can_poll = if is_custom_imap {
             ready_first_poll && inflight == 0
+        } else if is_custom_worker {
+            inflight == 0
         } else {
             inflight == 0 || (inflight == 1 && logging::now_ms() - last_mail_poll >= 320)
         };
@@ -509,7 +513,15 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
             let notify2 = mail_notify.clone();
             let inflight2 = mail_inflight.clone();
             tokio::spawn(async move {
-                if let Some(f) = flows::check_verify_once(mail_source, &email2, &tok2).await {
+                let hit = if matches!(mail_source, flows::MailSource::CustomWorker) {
+                    flows::wait_verify_links_custom_worker(&email2, &tok2, 22, &[])
+                        .await
+                        .into_iter()
+                        .next()
+                } else {
+                    flows::check_verify_once(mail_source, &email2, &tok2).await
+                };
+                if let Some(f) = hit {
                     let mut g = slot2.lock().unwrap();
                     if g.is_none() {
                         *g = Some(f);
@@ -531,13 +543,21 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
                 ));
             }
         }
-        let resend_threshold = if is_custom_mail {
-            // SMTP domain sendiri (Cloudflare Email Routing / IMAP) umumnya tiba 8–16 dtk;
-            // jangan resend di 6,5 dtk karena justru mematikan token email pertama sebelum sampai.
+        let resend_threshold = if is_custom_imap {
+            // SMTP IMAP tradisional umumnya tiba 8–16 dtk;
+            // jangan resend terlalu cepat karena mematikan token email pertama.
             match resend_count {
-                0 => 22_000,
-                1 => 50_000,
-                _ => 90_000,
+                0 => 26_000,
+                1 => 55_000,
+                _ => 95_000,
+            }
+        } else if is_custom_worker {
+            // Pengukuran nyata SMTP Z.ai -> Cloudflare Email Routing tiba dalam 16–22 dtk:
+            // JANGAN kirim ulang di 14 dtk karena justru mematikan token email #1 sebelum tiba!
+            match resend_count {
+                0 => 32_000,
+                1 => 65_000,
+                _ => 100_000,
             }
         } else {
             match resend_count {
@@ -668,16 +688,18 @@ pub(super) async fn finalize_phase(f: &BuatFlags, w: SignupWork, auto_switch: bo
                     (poll_until - logging::now_ms()) / 1000
                 ));
             }
-            zproc::sleep_ms(if matches!(
-                w.mail_source,
-                flows::MailSource::CustomImap | flows::MailSource::CustomWorker
-            ) {
-                2_000
+            let fresh_links = if matches!(w.mail_source, flows::MailSource::CustomWorker) {
+                flows::wait_verify_links_custom_worker(&email, &w.mail_token, 18, &tried).await
             } else {
-                350
-            })
-            .await;
-            for (l, _subj) in flows::list_verify_links(w.mail_source, &email, &w.mail_token).await.into_iter().rev() {
+                zproc::sleep_ms(match w.mail_source {
+                    flows::MailSource::CustomImap => 2_000,
+                    flows::MailSource::CustomWorker => 450,
+                    flows::MailSource::Tmailgo => 350,
+                })
+                .await;
+                flows::list_verify_links(w.mail_source, &email, &w.mail_token).await
+            };
+            for (l, _subj) in fresh_links.into_iter().rev() {
                 let tok = flows::parse_verify_link(&l).map(|p| p.token).unwrap_or_default();
                 if !tok.is_empty() && !tried.contains(&tok) {
                     candidates.push(l);
@@ -855,7 +877,7 @@ pub(super) async fn finalize_phase(f: &BuatFlags, w: SignupWork, auto_switch: bo
                 patch.insert(String::from(store::CHAT_COOKIE_META_KEY), enc_ck);
             }
             store::save_account_meta(mname, &patch);
-            let pl = baris_status_plan(mname).await;
+            let pl = baris_status_plan(mname, &me_email).await;
             if !pl.is_empty() {
                 plan_line = format!("\n{}", pl);
             }
@@ -899,29 +921,26 @@ pub(super) async fn finalize_phase(f: &BuatFlags, w: SignupWork, auto_switch: bo
 /// kuotanya tanpa menunggu segarkan berikutnya. Cek cepat (maks 3 pembacaan,
 /// ±7 dtk): grant yang lambat (server sesekali men-throttle beberapa menit)
 /// tidak ditunggu lama — baris cadangan yang tampil, watcher yang memantau.
-pub(super) async fn baris_status_plan(mname: &str) -> String {
+pub(super) async fn baris_status_plan(mname: &str, email: &str) -> String {
     let Ok(acc) = store::load_account(mname) else { return String::new() };
     let jwt = net::decrypt_field(&acc.cred_obj, "zcodejwttoken");
     if jwt.is_empty() {
         return String::new();
     }
     let dev = crate::device::ensure_for_account(mname, &acc.meta);
-    let mut attempts_left = 3u32;
+    let mut attempts_left = 4u32;
     let mut status = 0u16;
     let mut raw_plan: Option<Value> = None;
     let mut buckets_ada = false;
     while attempts_left > 0 {
         attempts_left -= 1;
-        let (st, raw) = if attempts_left == 2 {
+        let (st, raw) = if attempts_left == 3 {
             // Percobaan pertama memakai hasil paralel dari build_credentials_from_oauth (0ms dari cache RAM)
             net::fetch_account_balance_raw_with_mid_cached(&jwt, &dev.device_mid, 12_000).await
         } else {
             net::fetch_account_balance_raw_with_mid(&jwt, &dev.device_mid).await
         };
         status = st;
-        // AMPLOP: plans ada di data.plans (sama seperti preview di cmds_klaim);
-        // top-level plans disimpan sebagai fallback — tanpa ini "aktif" tak
-        // pernah terbaca meski grant sudah turun.
         raw_plan = raw
             .as_ref()
             .and_then(|j| {
@@ -933,7 +952,6 @@ pub(super) async fn baris_status_plan(mname: &str) -> String {
             .and_then(|a| a.first().cloned());
         let bal = raw.as_ref().and_then(|j| crate::taillog::balance_from_object(j));
         buckets_ada = bal.as_ref().map(|b| !b.buckets.is_empty()).unwrap_or(false);
-        // tulis ke meta — daftar akun langsung menunjukkan kuota akun baru
         if let (Some(b), Some(m)) = (&bal, acc.meta.as_object()) {
             let patch = crate::taillog::meta_patch_balance(m, b);
             store::save_account_meta(mname, &patch);
@@ -944,9 +962,18 @@ pub(super) async fn baris_status_plan(mname: &str) -> String {
         if status == 0 {
             net::reset_network_state();
         }
-        zproc::sleep_ms(120).await;
+        let backoff_ms = match attempts_left {
+            3 => 200,
+            2 => 450,
+            _ => 800,
+        };
+        zproc::sleep_ms(backoff_ms).await;
     }
+    let dom = email.split('@').nth(1).unwrap_or("").trim().to_lowercase();
     if buckets_ada || raw_plan.is_some() {
+        if !dom.is_empty() {
+            record_domain_plan_outcome(&dom, true);
+        }
         let pname = raw_plan
             .as_ref()
             .and_then(|p| p.get("name"))
@@ -955,7 +982,19 @@ pub(super) async fn baris_status_plan(mname: &str) -> String {
             .to_string();
         format!("        {:<9}: {} — aktif otomatis", "Plan", pname)
     } else if status == 200 {
-        String::from("        Plan     : Start Plan — belum aktif, dipantau otomatis")
+        let streak = if !dom.is_empty() {
+            record_domain_plan_outcome(&dom, false)
+        } else {
+            0
+        };
+        if streak >= 2 && !dom.is_empty() {
+            format!(
+                "        Plan     : Tanpa Plan (domain \"{}\" tidak diberi kuota gratis ZCode — otomatis dilewati bila ada domain .com lain)",
+                dom
+            )
+        } else {
+            String::from("        Plan     : Start Plan — belum aktif, dipantau otomatis")
+        }
     } else {
         format!(
             "        {:<9}: cek gagal (HTTP {}) — watcher memantau di latar",
