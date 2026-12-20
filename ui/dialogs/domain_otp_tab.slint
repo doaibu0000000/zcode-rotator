@@ -1,0 +1,609 @@
+// ui/dialogs/domain_otp_tab.slint — Tab Email Sementara & Inbox OTP Live (identik tmailgo.com/login?signup=true)
+
+import { ListView } from "std-widgets.slint";
+import { Theme, FocusBridge, CustomDomainItem, CustomMailboxItem, InboxMessageItem } from "../theme.slint";
+import { Badge, Icon, ActionButton, TextField } from "../components.slint";
+
+export component DomainOtpTab inherits Rectangle {
+    in property <[CustomDomainItem]> custom-domains;
+    in property <bool> receiver-ready: false;
+    in-out property <string> mb-username: "";
+    in-out property <string> mb-selected-domain: "";
+    in-out property <string> mb-password: "";
+    in-out property <bool> mb-domain-dropdown-open: false;
+    in property <bool> mb-creating: false;
+    in property <string> mb-active-email: "";
+    in property <string> mb-active-password: "";
+    in property <string> mb-active-source: "";
+    in property <[CustomMailboxItem]> saved-mailboxes;
+    in property <[InboxMessageItem]> inbox-messages;
+    in property <bool> inbox-loading: false;
+    in property <string> inbox-status-text: "";
+
+    callback generate-password();
+    callback create-custom(string, string, string);
+    callback quick-random(string);
+    callback select-saved(string);
+    callback remove-saved(string);
+    callback refresh-inbox();
+    callback copy-text(string, string);
+    callback goto-server-setup();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 11px;
+
+        // Peringatan singkat bila penerima belum diatur
+        if !root.receiver-ready: Rectangle {
+            border-radius: Theme.radius-sm;
+            background: #2E251A;
+            border-width: 1px;
+            border-color: Theme.amber-border;
+
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                padding-left: 11px;
+                padding-right: 11px;
+                spacing: 8px;
+                alignment: space-between;
+
+                Text {
+                    text: "Atur Server Tmail (Cloudflare) atau Inbox IMAP dulu agar email sementara ini menerima OTP otomatis.";
+                    color: Theme.amber;
+                    font-size: 11.5px;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                ActionButton {
+                    text: "Atur Server";
+                    compact: true;
+                    variant: "accent-soft";
+                    clicked => { root.goto-server-setup(); }
+                }
+            }
+        }
+
+        // Form Buat Email Sementara (identik https://tmailgo.com/login?signup=true)
+        Rectangle {
+            border-radius: Theme.radius-md;
+            background: #232326;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 9px;
+
+                // Baris 1: username @ [dropdown domain]
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    TextField {
+                        horizontal-stretch: 1;
+                        placeholder: "username (kosong = acak)";
+                        text <=> root.mb-username;
+                        clearable: true;
+                        accepted(_) => {
+                            root.create-custom(root.mb-username, root.mb-selected-domain, root.mb-password);
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "@";
+                            color: Theme.text-secondary;
+                            font-size: 14px;
+                            font-weight: 700;
+                        }
+                    }
+
+                    // Pemilih Domain bergaya dropdown tmailgo.com
+                    Rectangle {
+                        width: 186px;
+                        height: 36px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg-input;
+                        border-width: 1px;
+                        border-color: root.mb-domain-dropdown-open ? Theme.border-focus : (dd-ta.has-hover ? Theme.border-strong : Theme.border-default);
+                        animate border-color { duration: 100ms; }
+
+                        dd-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                FocusBridge.clear-seq += 1;
+                                root.mb-domain-dropdown-open = !root.mb-domain-dropdown-open;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 11px;
+                            padding-right: 9px;
+                            spacing: 6px;
+                            alignment: space-between;
+
+                            Text {
+                                text: root.mb-selected-domain != "" ? root.mb-selected-domain :
+                                    (root.custom-domains.length > 0 ? root.custom-domains[0].domain : "Belum ada domain");
+                                color: root.custom-domains.length > 0 ? Theme.text-primary : Theme.text-muted;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                Icon {
+                                    name: "chevron-down";
+                                    size: 14px;
+                                    color: Theme.text-secondary;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Baris 2: Password + Acak PW + Buat Email + Acak 1-Klik
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    TextField {
+                        horizontal-stretch: 1;
+                        placeholder: "Password mailbox (otomatis kuat jika kosong)";
+                        text <=> root.mb-password;
+                        clearable: true;
+                    }
+
+                    ActionButton {
+                        text: "PW Kuat";
+                        icon: "key";
+                        compact: false;
+                        variant: "secondary";
+                        clicked => { root.generate-password(); }
+                    }
+
+                    ActionButton {
+                        text: root.mb-creating ? "Membuat..." : "Buat Email";
+                        icon: "plus";
+                        variant: "primary";
+                        enabled: !root.mb-creating && root.custom-domains.length > 0;
+                        clicked => {
+                            root.mb-domain-dropdown-open = false;
+                            root.create-custom(root.mb-username, root.mb-selected-domain, root.mb-password);
+                        }
+                    }
+
+                    ActionButton {
+                        text: "Acak";
+                        icon: "sparkles";
+                        variant: "accent-soft";
+                        enabled: !root.mb-creating && root.custom-domains.length > 0;
+                        clicked => {
+                            root.mb-domain-dropdown-open = false;
+                            root.quick-random(root.mb-selected-domain);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Kartu Email Aktif + Aksi Salin & Refresh Inbox
+        if root.mb-active-email != "": Rectangle {
+            border-radius: Theme.radius-md;
+            background: #1B3538;
+            border-width: 1px;
+            border-color: Theme.accent-border;
+
+            HorizontalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 7px;
+                        alignment: start;
+
+                        Text {
+                            text: root.mb-active-email;
+                            color: #FFFFFF;
+                            font-size: 13px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if root.mb-active-source != "": Badge {
+                            text: root.mb-active-source;
+                            fg: #5EEBF4;
+                            bg: #00C1CD2E;
+                        }
+                    }
+
+                    if root.mb-active-password != "": Text {
+                        text: "Password: " + root.mb-active-password;
+                        color: #A8DFE4;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+
+                    ActionButton {
+                        text: "Email";
+                        icon: "copy";
+                        compact: true;
+                        variant: "secondary";
+                        clicked => { root.copy-text("Email", root.mb-active-email); }
+                    }
+
+                    if root.mb-active-password != "": ActionButton {
+                        text: "PW";
+                        icon: "key";
+                        compact: true;
+                        variant: "secondary";
+                        clicked => { root.copy-text("Password", root.mb-active-password); }
+                    }
+
+                    ActionButton {
+                        text: root.inbox-loading ? "Cek..." : "Cek Inbox";
+                        icon: "refresh";
+                        compact: true;
+                        variant: "primary";
+                        enabled: !root.inbox-loading;
+                        clicked => { root.refresh-inbox(); }
+                    }
+                }
+            }
+        }
+
+        // Daftar Inbox & OTP Otomatis + Riwayat Mailbox Tersimpan
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 10px;
+
+            // Kiri: Riwayat Email Tersimpan (bila ada >= 1)
+            if root.saved-mailboxes.length > 0: Rectangle {
+                width: 192px;
+                border-radius: Theme.radius-md;
+                background: Theme.bg-input;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                clip: true;
+
+                VerticalLayout {
+                    spacing: 0px;
+
+                    Rectangle {
+                        height: 28px;
+                        background: #242427;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            alignment: space-between;
+                            Text {
+                                text: "Email Tersimpan";
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.saved-mailboxes.length + "";
+                                color: #5EEBF4;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    ListView {
+                        vertical-stretch: 1;
+                        for mb in root.saved-mailboxes: Rectangle {
+                            height: 36px;
+                            background: mb.email == root.mb-active-email ? #1B3538 : (mb-ta.has-hover ? #262629 : transparent);
+
+                            mb-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-saved(mb.email); }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 9px;
+                                padding-right: 4px;
+                                spacing: 4px;
+                                alignment: space-between;
+
+                                Text {
+                                    text: mb.email;
+                                    color: mb.email == root.mb-active-email ? #5EEBF4 : Theme.text-primary;
+                                    font-size: 11.5px;
+                                    font-weight: mb.email == root.mb-active-email ? 600 : 500;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+
+                                ActionButton {
+                                    width: 24px;
+                                    height: 24px;
+                                    icon: "x";
+                                    compact: true;
+                                    variant: "ghost-danger";
+                                    clicked => { root.remove-saved(mb.email); }
+                                }
+                            }
+
+                            Rectangle {
+                                y: parent.height - 1px;
+                                height: 1px;
+                                width: 100%;
+                                background: #2B2B2F;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Kanan: Inbox Live & Kode OTP Terdeteksi Otomatis
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-md;
+                background: Theme.bg-input;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                clip: true;
+
+                VerticalLayout {
+                    spacing: 0px;
+
+                    Rectangle {
+                        height: 28px;
+                        background: #242427;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            alignment: space-between;
+
+                            Text {
+                                text: "Inbox & Kode OTP Otomatis";
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: root.inbox-status-text != "" ? root.inbox-status-text : (root.inbox-messages.length + " pesan");
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    if root.inbox-messages.length == 0: VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        padding: 16px;
+                        spacing: 6px;
+
+                        Text {
+                            text: root.mb-active-email == "" ? "Buat atau pilih alamat email di atas" : "Menunggu email verifikasi / OTP masuk...";
+                            color: Theme.text-primary;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            text: "Kode OTP 4–8 digit & link verifikasi akan langsung diekstrak otomatis dengan tombol Salin 1-klik.";
+                            color: Theme.text-muted;
+                            font-size: 11.5px;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.inbox-messages.length > 0: ListView {
+                        vertical-stretch: 1;
+                        for msg in root.inbox-messages: Rectangle {
+                            height: (msg.otp-code != "" || msg.verify-link != "") ? 84px : 58px;
+                            background: msg-ta.has-hover ? #252528 : transparent;
+
+                            msg-ta := TouchArea {}
+
+                            VerticalLayout {
+                                padding-top: 7px;
+                                padding-bottom: 7px;
+                                padding-left: 12px;
+                                padding-right: 10px;
+                                spacing: 5px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: space-between;
+
+                                    Text {
+                                        text: msg.subject;
+                                        color: Theme.text-primary;
+                                        font-size: 12.5px;
+                                        font-weight: 600;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+
+                                    Text {
+                                        text: msg.sender;
+                                        color: Theme.text-muted;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                if msg.preview != "": Text {
+                                    text: msg.preview;
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+
+                                if msg.otp-code != "" || msg.verify-link != "": HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+
+                                    if msg.otp-code != "": Rectangle {
+                                        height: 26px;
+                                        border-radius: Theme.radius-xs;
+                                        background: #1A2E26;
+                                        border-width: 1px;
+                                        border-color: Theme.emerald-border;
+
+                                        HorizontalLayout {
+                                            padding-left: 9px;
+                                            padding-right: 4px;
+                                            spacing: 8px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: "OTP: " + msg.otp-code;
+                                                color: Theme.emerald;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                font-family: "Consolas";
+                                                vertical-alignment: center;
+                                            }
+
+                                            ActionButton {
+                                                height: 20px;
+                                                text: "Salin";
+                                                compact: true;
+                                                variant: "success";
+                                                clicked => { root.copy-text("Kode OTP", msg.otp-code); }
+                                            }
+                                        }
+                                    }
+
+                                    if msg.verify-link != "": ActionButton {
+                                        height: 26px;
+                                        text: "Salin " + (msg.verify-label != "" ? msg.verify-label : "Link");
+                                        icon: "link";
+                                        compact: true;
+                                        variant: "accent-soft";
+                                        clicked => { root.copy-text("Link Verifikasi", msg.verify-link); }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                y: parent.height - 1px;
+                                height: 1px;
+                                width: 100%;
+                                background: #2D2D31;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Popover Dropdown Pilih Domain (muncul melayang di atas form persis tmailgo.com)
+    if root.mb-domain-dropdown-open: TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => { root.mb-domain-dropdown-open = false; }
+    }
+
+    if root.mb-domain-dropdown-open: Rectangle {
+        x: parent.width - 218px;
+        y: root.receiver-ready ? 64px : 114px;
+        width: 186px;
+        height: Math.min(180px, Math.max(44px, root.custom-domains.length * 36px + 8px));
+        border-radius: Theme.radius-md;
+        background: #222225;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #000000AA;
+        clip: true;
+
+        if root.custom-domains.length == 0: VerticalLayout {
+            alignment: center;
+            padding: 10px;
+            Text {
+                text: "Belum ada domain sendiri";
+                color: Theme.text-muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+
+        if root.custom-domains.length > 0: ListView {
+            for item in root.custom-domains: Rectangle {
+                height: 36px;
+                background: item.domain == root.mb-selected-domain ? #1B3538 : (opt-ta.has-hover ? #2F2F34 : transparent);
+
+                opt-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.mb-selected-domain = item.domain;
+                        root.mb-domain-dropdown-open = false;
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 10px;
+                    spacing: 6px;
+                    alignment: space-between;
+
+                    Text {
+                        text: item.domain;
+                        color: item.domain == root.mb-selected-domain ? #5EEBF4 : Theme.text-primary;
+                        font-size: 12.5px;
+                        font-weight: item.domain == root.mb-selected-domain ? 600 : 500;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    if item.domain == root.mb-selected-domain: VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            name: "check";
+                            size: 13px;
+                            color: #5EEBF4;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

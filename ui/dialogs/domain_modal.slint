@@ -1,13 +1,14 @@
 // ui/dialogs/domain_modal.slint — Modal Kelola Domain Sendiri, Inbox IMAP & Jeda Blokir 1 Minggu
 
 import { ListView } from "std-widgets.slint";
-import { Theme, FocusBridge, CustomDomainItem, BlockedDomainItem } from "../theme.slint";
+import { Theme, FocusBridge, CustomDomainItem, BlockedDomainItem, CustomMailboxItem, InboxMessageItem } from "../theme.slint";
 import { Card, Badge, Icon, ActionButton, TextField } from "../components.slint";
 import { DomainWorkerTab } from "domain_worker_tab.slint";
+import { DomainOtpTab } from "domain_otp_tab.slint";
 
 export component DomainManagerModal inherits Rectangle {
     in-out property <bool> domain-modal-open: false;
-    in-out property <int> domain-modal-tab: 0; // 0 = Domain Sendiri, 1 = Server Tmail, 2 = Inbox IMAP, 3 = Jeda 1 Minggu
+    in-out property <int> domain-modal-tab: 0; // 0 = Domain Sendiri, 1 = Email & OTP, 2 = Server Tmail, 3 = Inbox IMAP, 4 = Jeda 1 Minggu
     in property <int> domain-mode: 0;
     in-out property <string> domain-input: "";
     in property <[CustomDomainItem]> custom-domains;
@@ -29,6 +30,18 @@ export component DomainManagerModal inherits Rectangle {
     in property <string> imap-status-text: "";
     in property <int> imap-status-kind: 0;
     in-out property <bool> imap-guide-open: false;
+    in-out property <string> mb-username: "";
+    in-out property <string> mb-selected-domain: "";
+    in-out property <string> mb-password: "";
+    in-out property <bool> mb-domain-dropdown-open: false;
+    in property <bool> mb-creating: false;
+    in property <string> mb-active-email: "";
+    in property <string> mb-active-password: "";
+    in property <string> mb-active-source: "";
+    in property <[CustomMailboxItem]> saved-mailboxes;
+    in property <[InboxMessageItem]> inbox-messages;
+    in property <bool> inbox-loading: false;
+    in property <string> inbox-status-text: "";
 
     callback domain-add(string);
     callback domain-remove(string);
@@ -41,6 +54,13 @@ export component DomainManagerModal inherits Rectangle {
     callback domain-save-imap(string, string, string, string);
     callback domain-test-imap(string, string, string, string);
     callback domain-refresh();
+    callback mb-generate-password();
+    callback mb-create-custom(string, string, string);
+    callback mb-quick-random(string);
+    callback mb-select-saved(string);
+    callback mb-remove-saved(string);
+    callback mb-refresh-inbox();
+    callback copy-text(string, string);
 
     background: Theme.bg-scrim;
 
@@ -135,7 +155,7 @@ export component DomainManagerModal inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 20px;
                     padding-right: 20px;
-                    spacing: 22px;
+                    spacing: 18px;
                     alignment: start;
 
                     // Tab 0: Domain Sendiri
@@ -182,7 +202,51 @@ export component DomainManagerModal inherits Rectangle {
                         }
                     }
 
-                    // Tab 1: Server Tmail (Cloudflare Worker — identik tmailgo.com)
+                    // Tab 1: Email & OTP (identik tmailgo.com/login?signup=true + Inbox OTP Live)
+                    Rectangle {
+                        horizontal-stretch: 0;
+                        vertical-stretch: 0;
+
+                        HorizontalLayout {
+                            padding-left: 2px;
+                            padding-right: 2px;
+                            spacing: 6px;
+                            alignment: center;
+
+                            Text {
+                                text: "Email & OTP";
+                                color: root.domain-modal-tab == 1 ? Theme.text-primary : (tab-otp-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                font-size: 13px;
+                                font-weight: root.domain-modal-tab == 1 ? 600 : 500;
+                                vertical-alignment: center;
+                            }
+
+                            if root.saved-mailboxes.length > 0: Text {
+                                text: root.saved-mailboxes.length + "";
+                                color: root.domain-modal-tab == 1 ? #5EEBF4 : Theme.text-muted;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if root.domain-modal-tab == 1: Rectangle {
+                            y: parent.height - 2px;
+                            height: 2px;
+                            width: 100%;
+                            background: Theme.accent;
+                        }
+
+                        tab-otp-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                FocusBridge.clear-seq += 1;
+                                root.domain-modal-tab = 1;
+                            }
+                        }
+                    }
+
+                    // Tab 2: Server Tmail (Cloudflare Worker — identik tmailgo.com)
                     Rectangle {
                         horizontal-stretch: 0;
                         vertical-stretch: 0;
@@ -195,59 +259,13 @@ export component DomainManagerModal inherits Rectangle {
 
                             Text {
                                 text: "Server Tmail";
-                                color: root.domain-modal-tab == 1 ? Theme.text-primary : (tab-w-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-                                font-size: 13px;
-                                font-weight: root.domain-modal-tab == 1 ? 600 : 500;
-                                vertical-alignment: center;
-                            }
-
-                            if root.worker-configured: VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 6px;
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: Theme.emerald;
-                                }
-                            }
-                        }
-
-                        if root.domain-modal-tab == 1: Rectangle {
-                            y: parent.height - 2px;
-                            height: 2px;
-                            width: 100%;
-                            background: Theme.accent;
-                        }
-
-                        tab-w-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                FocusBridge.clear-seq += 1;
-                                root.domain-modal-tab = 1;
-                            }
-                        }
-                    }
-
-                    // Tab 2: Inbox IMAP
-                    Rectangle {
-                        horizontal-stretch: 0;
-                        vertical-stretch: 0;
-
-                        HorizontalLayout {
-                            padding-left: 2px;
-                            padding-right: 2px;
-                            spacing: 6px;
-                            alignment: center;
-
-                            Text {
-                                text: "Inbox IMAP";
-                                color: root.domain-modal-tab == 2 ? Theme.text-primary : (tab1-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                color: root.domain-modal-tab == 2 ? Theme.text-primary : (tab-w-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 2 ? 600 : 500;
                                 vertical-alignment: center;
                             }
 
-                            if root.imap-configured: VerticalLayout {
+                            if root.worker-configured: VerticalLayout {
                                 alignment: center;
                                 Rectangle {
                                     width: 6px;
@@ -265,7 +283,7 @@ export component DomainManagerModal inherits Rectangle {
                             background: Theme.accent;
                         }
 
-                        tab1-ta := TouchArea {
+                        tab-w-ta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
                                 FocusBridge.clear-seq += 1;
@@ -274,7 +292,53 @@ export component DomainManagerModal inherits Rectangle {
                         }
                     }
 
-                    // Tab 3: Jeda 1 Minggu
+                    // Tab 3: Inbox IMAP
+                    Rectangle {
+                        horizontal-stretch: 0;
+                        vertical-stretch: 0;
+
+                        HorizontalLayout {
+                            padding-left: 2px;
+                            padding-right: 2px;
+                            spacing: 6px;
+                            alignment: center;
+
+                            Text {
+                                text: "Inbox IMAP";
+                                color: root.domain-modal-tab == 3 ? Theme.text-primary : (tab1-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                font-size: 13px;
+                                font-weight: root.domain-modal-tab == 3 ? 600 : 500;
+                                vertical-alignment: center;
+                            }
+
+                            if root.imap-configured: VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 6px;
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: Theme.emerald;
+                                }
+                            }
+                        }
+
+                        if root.domain-modal-tab == 3: Rectangle {
+                            y: parent.height - 2px;
+                            height: 2px;
+                            width: 100%;
+                            background: Theme.accent;
+                        }
+
+                        tab1-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                FocusBridge.clear-seq += 1;
+                                root.domain-modal-tab = 3;
+                            }
+                        }
+                    }
+
+                    // Tab 4: Jeda 1 Minggu
                     Rectangle {
                         horizontal-stretch: 0;
                         vertical-stretch: 0;
@@ -287,9 +351,9 @@ export component DomainManagerModal inherits Rectangle {
 
                             Text {
                                 text: "Jeda 1 Minggu";
-                                color: root.domain-modal-tab == 3 ? Theme.text-primary : (tab2-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                color: root.domain-modal-tab == 4 ? Theme.text-primary : (tab2-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
                                 font-size: 13px;
-                                font-weight: root.domain-modal-tab == 3 ? 600 : 500;
+                                font-weight: root.domain-modal-tab == 4 ? 600 : 500;
                                 vertical-alignment: center;
                             }
 
@@ -302,7 +366,7 @@ export component DomainManagerModal inherits Rectangle {
                             }
                         }
 
-                        if root.domain-modal-tab == 3: Rectangle {
+                        if root.domain-modal-tab == 4: Rectangle {
                             y: parent.height - 2px;
                             height: 2px;
                             width: 100%;
@@ -313,7 +377,7 @@ export component DomainManagerModal inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 FocusBridge.clear-seq += 1;
-                                root.domain-modal-tab = 3;
+                                root.domain-modal-tab = 4;
                                 root.domain-refresh();
                             }
                         }
@@ -493,13 +557,13 @@ export component DomainManagerModal inherits Rectangle {
                                 text: "Server Tmail";
                                 compact: true;
                                 variant: "accent-soft";
-                                clicked => { root.domain-modal-tab = 1; }
+                                clicked => { root.domain-modal-tab = 2; }
                             }
                             ActionButton {
                                 text: "IMAP";
                                 compact: true;
                                 variant: "ghost";
-                                clicked => { root.domain-modal-tab = 2; }
+                                clicked => { root.domain-modal-tab = 3; }
                             }
                         }
                     }
@@ -642,8 +706,35 @@ export component DomainManagerModal inherits Rectangle {
                 }
             }
 
-            // ==================== TAB 1: SERVER TMAIL (CLOUDFLARE WORKER) ====================
-            if root.domain-modal-tab == 1: DomainWorkerTab {
+            // ==================== TAB 1: EMAIL & OTP (IDENTIK TMAILGO) ====================
+            if root.domain-modal-tab == 1: DomainOtpTab {
+                vertical-stretch: 1;
+                custom-domains: root.custom-domains;
+                receiver-ready: root.worker-configured || root.imap-configured;
+                mb-username <=> root.mb-username;
+                mb-selected-domain <=> root.mb-selected-domain;
+                mb-password <=> root.mb-password;
+                mb-domain-dropdown-open <=> root.mb-domain-dropdown-open;
+                mb-creating: root.mb-creating;
+                mb-active-email: root.mb-active-email;
+                mb-active-password: root.mb-active-password;
+                mb-active-source: root.mb-active-source;
+                saved-mailboxes: root.saved-mailboxes;
+                inbox-messages: root.inbox-messages;
+                inbox-loading: root.inbox-loading;
+                inbox-status-text: root.inbox-status-text;
+                generate-password => { root.mb-generate-password(); }
+                create-custom(u, d, p) => { root.mb-create-custom(u, d, p); }
+                quick-random(d) => { root.mb-quick-random(d); }
+                select-saved(e) => { root.mb-select-saved(e); }
+                remove-saved(e) => { root.mb-remove-saved(e); }
+                refresh-inbox => { root.mb-refresh-inbox(); }
+                copy-text(lbl, v) => { root.copy-text(lbl, v); }
+                goto-server-setup => { root.domain-modal-tab = 2; }
+            }
+
+            // ==================== TAB 2: SERVER TMAIL (CLOUDFLARE WORKER) ====================
+            if root.domain-modal-tab == 2: DomainWorkerTab {
                 vertical-stretch: 1;
                 worker-url <=> root.worker-url;
                 worker-api-key <=> root.worker-api-key;
@@ -658,8 +749,8 @@ export component DomainManagerModal inherits Rectangle {
                 copy-worker-code => { root.domain-copy-worker-code(); }
             }
 
-            // ==================== TAB 2: INBOX IMAP ====================
-            if root.domain-modal-tab == 2: Flickable {
+            // ==================== TAB 3: INBOX IMAP ====================
+            if root.domain-modal-tab == 3: Flickable {
                 vertical-stretch: 1;
                 content-width: self.width;
                 content-height: Math.max(self.height, imap-form-body.height);
@@ -1035,8 +1126,8 @@ export component DomainManagerModal inherits Rectangle {
                 }
             }
 
-            // ==================== TAB 3: JEDA 1 MINGGU ====================
-            if root.domain-modal-tab == 3: VerticalLayout {
+            // ==================== TAB 4: JEDA 1 MINGGU ====================
+            if root.domain-modal-tab == 4: VerticalLayout {
                 vertical-stretch: 1;
                 padding-top: 16px;
                 padding-bottom: 18px;

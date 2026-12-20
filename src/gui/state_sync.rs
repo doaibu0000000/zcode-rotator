@@ -137,6 +137,71 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
     app.set_imap_configured(imap_ok);
     app.set_custom_domains(ModelRc::new(VecModel::from(custom_items)));
     app.set_blocked_domains(ModelRc::new(VecModel::from(blocked_items)));
+
+    let cur_sel = app.get_mb_selected_domain().to_string();
+    let still_valid = !cur_sel.is_empty()
+        && cfg
+            .domains
+            .iter()
+            .any(|d| d.eq_ignore_ascii_case(&cur_sel));
+    if !still_valid {
+        let next_dom = cfg.domains.first().cloned().unwrap_or_default();
+        app.set_mb_selected_domain(SharedString::from(next_dom));
+    }
+}
+
+pub(super) fn apply_mailboxes_to_ui(app: &AppWindow) {
+    let saved = custom_mail::mailboxes::load_mailboxes();
+    let items: Vec<CustomMailboxItem> = saved
+        .iter()
+        .map(|m| CustomMailboxItem {
+            email: SharedString::from(m.email.as_str()),
+            password: SharedString::from(m.password.as_str()),
+            source: SharedString::from(if m.source == "worker" { "Worker" } else { "IMAP" }),
+            created_at: SharedString::from(m.created_at.as_str()),
+        })
+        .collect();
+    app.set_saved_mailboxes(ModelRc::new(VecModel::from(items)));
+    let cur = app.get_mb_active_email().to_string();
+    let active = saved
+        .iter()
+        .find(|m| m.email.eq_ignore_ascii_case(&cur))
+        .or_else(|| saved.first());
+    if let Some(m) = active {
+        app.set_mb_active_email(SharedString::from(m.email.as_str()));
+        app.set_mb_active_password(SharedString::from(m.password.as_str()));
+        app.set_mb_active_source(SharedString::from(if m.source == "worker" {
+            "Worker"
+        } else {
+            "IMAP"
+        }));
+    } else {
+        app.set_mb_active_email(SharedString::new());
+        app.set_mb_active_password(SharedString::new());
+        app.set_mb_active_source(SharedString::new());
+    }
+}
+
+pub(super) fn apply_inbox_messages_to_ui(
+    app: &AppWindow,
+    msgs: &[custom_mail::otp::InboxMessage],
+    status: &str,
+) {
+    let items: Vec<InboxMessageItem> = msgs
+        .iter()
+        .map(|m| InboxMessageItem {
+            id: SharedString::from(m.id.as_str()),
+            sender: SharedString::from(m.sender.as_str()),
+            subject: SharedString::from(m.subject.as_str()),
+            preview: SharedString::from(m.preview.as_str()),
+            received_at: SharedString::from(m.received_at.as_str()),
+            otp_code: SharedString::from(m.otp_code.as_deref().unwrap_or("")),
+            verify_link: SharedString::from(m.verify_link.as_deref().unwrap_or("")),
+            verify_label: SharedString::from(m.verify_label.as_deref().unwrap_or("")),
+        })
+        .collect();
+    app.set_inbox_messages(ModelRc::new(VecModel::from(items)));
+    app.set_inbox_status_text(SharedString::from(status));
 }
 
 pub(super) fn load_imap_fields_to_ui(app: &AppWindow) {
