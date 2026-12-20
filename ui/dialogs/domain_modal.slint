@@ -13,6 +13,7 @@ export component DomainManagerModal inherits Rectangle {
     in property <[CustomDomainItem]> custom-domains;
     in property <[BlockedDomainItem]> blocked-domains;
     in property <bool> domain-mx-checking: false;
+    in property <string> domain-connecting: "";
     in-out property <string> cf-api-token: "";
     in property <bool> cf-configured: false;
     in property <bool> cf-busy: false;
@@ -32,6 +33,7 @@ export component DomainManagerModal inherits Rectangle {
     callback domain-remove(string);
     callback domain-set-mode(int);
     callback domain-check-mx();
+    callback domain-connect(string);
     callback domain-cf-open-token-page();
     callback domain-cf-auto-setup(string);
     callback domain-save-worker(string, string);
@@ -609,13 +611,28 @@ export component DomainManagerModal inherits Rectangle {
                                             }
                                         }
 
-                                        ActionButton {
-                                            width: 30px;
-                                            height: 30px;
-                                            icon: "trash";
-                                            compact: true;
-                                            variant: "ghost-danger";
-                                            clicked => { root.domain-remove(item.domain); }
+                                        if !item.blocked && item.mx-state != 1: VerticalLayout {
+                                            alignment: center;
+                                            ActionButton {
+                                                height: 26px;
+                                                text: root.domain-connecting == item.domain ? "Menghubungkan..." : "Hubungkan";
+                                                compact: true;
+                                                variant: "accent-soft";
+                                                enabled: root.domain-connecting == "";
+                                                clicked => { root.domain-connect(item.domain); }
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ActionButton {
+                                                width: 30px;
+                                                height: 30px;
+                                                icon: "trash";
+                                                compact: true;
+                                                variant: "ghost-danger";
+                                                clicked => { root.domain-remove(item.domain); }
+                                            }
                                         }
                                     }
                                 }
