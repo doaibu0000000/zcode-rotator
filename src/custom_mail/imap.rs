@@ -1,4 +1,5 @@
 // custom_mail/imap.rs — Native Async Rust IMAPS Client (TLS 993), MIME parser & shared polling hub
+use super::otp::InboxMessage;
 use super::{load_config, CustomMailConfig};
 use crate::flows;
 use crate::logging;
@@ -694,6 +695,171 @@ pub async fn imap_list_verify_links(recipient: &str) -> Vec<(String, String)> {
     hub.matches_for(recipient)
 }
 
+/// Konversi satu pesan RFC822 mentah ke `InboxMessage` ter-enrichment (OTP & link verifikasi)
+/// bila pesan tersebut ditujukan ke `recipient` (atau bila `recipient` kosong).
+#[allow(dead_code)]
+pub fn parse_rfc822_inbox_message(uid: u32, raw: &str, recipient_filter: &str) -> Option<InboxMessage> {
+    let (hdr_raw, _) = split_headers_body(raw);
+    let hdrs = unfold_headers(hdr_raw);
+    let want = recipient_filter.trim().to_lowercase();
+
+    let mut targets = Vec::new();
+    for (k, v) in &hdrs {
+        if matches!(
+            k.as_str(),
+            "to" | "delivered-to" | "x-original-to" | "x-forwarded-to" | "envelope-to" | "resent-to"
+        ) {
+            for em in extract_emails_from_text(v) {
+                if !targets.contains(&em) {
+                    targets.push(em);
+                }
+            }
+        }
+    }
+
+    let mut bodies = Vec::new();
+    decode_mime_part_recursive(raw, 0, &mut bodies);
+    let mut text_parts = Vec::new();
+    let mut html_parts = Vec::new();
+    for b in &bodies {
+        let low = b.to_lowercase();
+        if low.contains("<html") || low.contains("<body") || low.contains("<div") || low.contains("<a ") {
+            html_parts.push(b.clone());
+        } else {
+            text_parts.push(b.clone());
+        }
+    }
+    let body_text = text_parts.join("\n");
+    let body_html = html_parts.join("\n");
+
+    if !want.is_empty() {
+        let in_hdr = targets.iter().any(|t| t == &want);
+        let in_body = body_text.to_lowercase().contains(&want)
+            || body_html.to_lowercase().contains(&want)
+            || raw.to_lowercase().contains(&want);
+        if !in_hdr && !in_body {
+            return None;
+        }
+    }
+
+    let subject = hdrs
+        .iter()
+        .find(|(k, _)| k == "subject")
+        .map(|(_, v)| v.clone())
+        .unwrap_or_else(|| String::from("(Tanpa Subjek)"));
+    let from_raw = hdrs
+        .iter()
+        .find(|(k, _)| k == "from")
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
+    let date_raw = hdrs
+        .iter()
+        .find(|(k, _)| k == "date")
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
+    let sender = extract_emails_from_text(&from_raw)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| from_raw.clone());
+
+    let mut msg = InboxMessage {
+        id: format!("imap-{}", uid),
+        recipient: if want.is_empty() {
+            targets.first().cloned().unwrap_or_default()
+        } else {
+            want
+        },
+        sender,
+        sender_name: from_raw,
+        subject,
+        preview: String::new(),
+        body_text,
+        body_html,
+        received_at: date_raw,
+        ..Default::default()
+    };
+    msg.enrich();
+    Some(msg)
+}
+
+/// Ambil daftar pesan inbox terbaru (termasuk OTP & link verifikasi umum) untuk satu alamat
+/// email domain sendiri melalui IMAP catch-all.
+#[allow(dead_code)]
+pub async fn imap_list_messages(recipient: &str) -> Result<Vec<InboxMessage>, String> {
+    let cfg = load_config();
+    if !cfg.imap_ready() {
+        return Err(String::from(
+            "Inbox IMAP belum diatur. Buka tab Inbox IMAP atau gunakan Server Tmail (Cloudflare).",
+        ));
+    }
+    let rec = recipient.trim().to_lowercase();
+    let mut cli = ImapClient::connect(&cfg.imap_host, cfg.imap_port).await?;
+    cli.login(&cfg.imap_host, &cfg.imap_user, &cfg.imap_password)
+        .await?;
+    let mut out = Vec::new();
+    let mut seen_ids = HashSet::new();
+
+    for folder in ["INBOX", "[Gmail]/Spam", "Spam", "Junk"] {
+        let Ok(exists) = cli.examine(folder).await else {
+            continue;
+        };
+        if exists == 0 {
+            if folder != "INBOX" {
+                break;
+            }
+            continue;
+        }
+        let max_recent = if folder == "INBOX" { 25u32 } else { 10u32 };
+        let start = exists.saturating_sub(max_recent.saturating_sub(1)).max(1);
+        let fetch_cmd = format!(
+            "FETCH {}:{} (UID BODY.PEEK[HEADER.FIELDS (FROM TO DELIVERED-TO X-ORIGINAL-TO X-FORWARDED-TO SUBJECT DATE)])",
+            start, exists
+        );
+        let Ok(hdr_resp) = cli.cmd(&fetch_cmd).await else {
+            continue;
+        };
+        if !hdr_resp.ok {
+            continue;
+        }
+        let hdr_items = parse_header_fetch_items(&hdr_resp);
+        let dom_part = rec.split('@').nth(1).unwrap_or("");
+        for (uid, hdr_text) in hdr_items.into_iter().rev() {
+            let low = hdr_text.to_lowercase();
+            let may_match = rec.is_empty()
+                || low.contains(&rec)
+                || (!dom_part.is_empty() && low.contains(&format!("@{}", dom_part)))
+                || low.contains("verify")
+                || low.contains("otp")
+                || low.contains("code")
+                || low.contains("z.ai");
+            if !may_match {
+                continue;
+            }
+            if let Ok(body_resp) = cli.cmd(&format!("UID FETCH {} (BODY.PEEK[])", uid)).await {
+                if body_resp.ok {
+                    if let Some(raw_bytes) = body_resp.literals.first() {
+                        let raw = String::from_utf8_lossy(raw_bytes);
+                        if let Some(msg) = parse_rfc822_inbox_message(uid, &raw, &rec) {
+                            let dedup = format!("{}:{}", folder, uid);
+                            if seen_ids.insert(dedup) {
+                                out.push(msg);
+                            }
+                        }
+                    }
+                }
+            }
+            if out.len() >= 20 {
+                break;
+            }
+        }
+        if folder != "INBOX" {
+            break;
+        }
+    }
+    cli.logout().await;
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -790,5 +956,21 @@ mod tests {
         assert!(parsed[0].1.contains("u1@d.com"));
         assert_eq!(parsed[1].0, 102);
         assert!(parsed[1].1.contains("u2@d.com"));
+    }
+
+    #[test]
+    fn parse_rfc822_inbox_message_extracts_otp_and_matches_recipient() {
+        let raw = concat!(
+            "From: App Auth <no-reply@example.com>\r\n",
+            "To: agung99@alamsari.my.id\r\n",
+            "Subject: Kode Verifikasi OTP\r\n",
+            "Date: Sun, 20 Dec 2026 06:00:00 +0000\r\n",
+            "\r\n",
+            "Kode verifikasi Anda adalah: 849201. Berlaku 5 menit.\r\n"
+        );
+        let msg = parse_rfc822_inbox_message(77, raw, "agung99@alamsari.my.id").unwrap();
+        assert_eq!(msg.id, "imap-77");
+        assert_eq!(msg.otp_code, Some("849201".to_string()));
+        assert!(parse_rfc822_inbox_message(77, raw, "other@alamsari.my.id").is_none());
     }
 }
