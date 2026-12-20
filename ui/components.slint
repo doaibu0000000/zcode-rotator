@@ -1,0 +1,1009 @@
+// ui/components.slint — Komponen UI bersih, presisi, dan mudah dipahami
+
+import { Theme, FocusBridge } from "theme.slint";
+
+/// Ikon vektor geometris bersih (Lucide-style 24x24, tajam di semua DPI)
+export component Icon {
+    in property <string> name;
+    in property <length> size: 16px;
+    in property <color> color: Theme.text-secondary;
+    in property <bool> filled: false;
+    in property <length> stroke-w: 1.65px;
+
+    width: root.size;
+    height: root.size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    // Versi solid-filled khusus ikon tab aktif bergaya CapCut (users, user-plus, rotate)
+    if root.filled && root.name == "users": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: transparent;
+        commands: "M 9 3 C 6.6 3 4.7 4.9 4.7 7.3 C 4.7 9.7 6.6 11.6 9 11.6 C 11.4 11.6 13.3 9.7 13.3 7.3 C 13.3 4.9 11.4 3 9 3 Z M 6 13.8 C 3.3 13.8 1.5 15.8 1.5 18.6 L 1.5 20.5 C 1.5 21 1.9 21.3 2.4 21.3 L 15.6 21.3 C 16.1 21.3 16.5 21 16.5 20.5 L 16.5 18.6 C 16.5 15.8 14.7 13.8 12 13.8 Z M 16.2 4.2 C 18 4.6 19.3 6.2 19.3 8.1 C 19.3 9.9 18 11.5 16.2 11.9 C 15.6 12 15.2 11.5 15.5 11 C 16.2 10.1 16.6 9.1 16.6 8.1 C 16.6 7 16.2 6 15.5 5.1 C 15.2 4.6 15.6 4.1 16.2 4.2 Z M 17.8 14.3 C 20.4 14.8 22.3 16.8 22.3 19.3 L 22.3 20.5 C 22.3 21 21.9 21.3 21.4 21.3 L 18.4 21.3 C 18.5 20.8 18.6 20.2 18.6 19.4 C 18.6 17.4 17.8 15.6 16.6 14.4 C 17 14.3 17.4 14.2 17.8 14.3 Z";
+    }
+
+    if root.filled && root.name == "user-plus": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: transparent;
+        commands: "M 8.5 3 C 6.1 3 4.2 4.9 4.2 7.3 C 4.2 9.7 6.1 11.6 8.5 11.6 C 10.9 11.6 12.8 9.7 12.8 7.3 C 12.8 4.9 10.9 3 8.5 3 Z M 5.5 13.8 C 2.8 13.8 1 15.8 1 18.6 L 1 20.5 C 1 21 1.4 21.3 1.9 21.3 L 15.1 21.3 C 15.6 21.3 16 21 16 20.5 L 16 18.6 C 16 15.8 14.2 13.8 11.5 13.8 Z M 19 6.8 C 19.7 6.8 20.2 7.3 20.2 8 L 20.2 10.2 L 22.4 10.2 C 23.1 10.2 23.6 10.7 23.6 11.4 C 23.6 12.1 23.1 12.6 22.4 12.6 L 20.2 12.6 L 20.2 14.8 C 20.2 15.5 19.7 16 19 16 C 18.3 16 17.8 15.5 17.8 14.8 L 17.8 12.6 L 15.6 12.6 C 14.9 12.6 14.4 12.1 14.4 11.4 C 14.4 10.7 14.9 10.2 15.6 10.2 L 17.8 10.2 L 17.8 8 C 17.8 7.3 18.3 6.8 19 6.8 Z";
+    }
+
+    if root.filled && root.name == "rotate": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.color;
+        stroke-width: 2.3px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 20.8 11.8 C 20.7 7 16.8 3.2 12 3.2 C 8.5 3.2 5.4 5.2 4 8.2 M 3.2 12.2 C 3.3 17 7.2 20.8 12 20.8 C 15.5 20.8 18.6 18.8 20 15.8";
+    }
+    if root.filled && root.name == "rotate": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: transparent;
+        commands: "M 2.3 3.4 L 3.8 9.2 L 9.4 7.3 Z M 21.7 20.6 L 20.2 14.8 L 14.6 16.7 Z";
+    }
+
+    if root.filled && root.name == "cable": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.color;
+        stroke-width: 2.15px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 3.2 3.0 L 3.2 6.0 M 6.8 3.0 L 6.8 6.0 M 5.0 11.2 L 5.0 17.5 C 5.0 19.43 6.57 21.0 8.5 21.0 C 10.43 21.0 12.0 19.43 12.0 17.5 L 12.0 6.5 C 12.0 4.57 13.57 3.0 15.5 3.0 C 17.43 3.0 19.0 4.57 19.0 6.5 L 19.0 12.8 M 17.2 18.0 L 17.2 21.0 M 20.8 18.0 L 20.8 21.0";
+    }
+    if root.filled && root.name == "cable": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: root.color;
+        stroke-width: 1px;
+        stroke-line-join: round;
+        commands: "M 2.0 6.0 L 8.0 6.0 L 8.0 8.4 C 8.0 10.1 6.7 11.2 5.0 11.2 C 3.3 11.2 2.0 10.1 2.0 8.4 Z M 16.0 18.0 L 22.0 18.0 L 22.0 15.6 C 22.0 13.9 20.7 12.8 19.0 12.8 C 17.3 12.8 16.0 13.9 16.0 15.6 Z";
+    }
+
+    if root.filled && root.name == "wand": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.color;
+        stroke-width: 2.15px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 5.2 6.8 L 5.2 10.8 M 3.2 8.8 L 7.2 8.8 M 10.2 3.2 L 10.2 5.4 M 9.1 4.3 L 11.3 4.3 M 18.2 13.4 L 18.2 17.6 M 16.1 15.5 L 20.3 15.5";
+    }
+    if root.filled && root.name == "wand": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: root.color;
+        stroke-width: 1px;
+        stroke-line-join: round;
+        commands: "M 3.05 18.05 L 13.15 7.95 L 16.05 10.85 L 5.95 20.95 C 5.15 21.75 3.85 21.75 3.05 20.95 C 2.25 20.15 2.25 18.85 3.05 18.05 Z M 14.95 6.15 L 18.05 3.05 C 18.85 2.25 20.15 2.25 20.95 3.05 C 21.75 3.85 21.75 5.15 20.95 5.95 L 17.85 9.05 Z";
+    }
+
+    if root.filled && root.name == "cli": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: transparent;
+        commands: "M 5.4 3.4 L 18.6 3.4 C 20.26 3.4 21.6 4.74 21.6 6.4 L 21.6 17.6 C 21.6 19.26 20.26 20.6 18.6 20.6 L 5.4 20.6 C 3.74 20.6 2.4 19.26 2.4 17.6 L 2.4 6.4 C 2.4 4.74 3.74 3.4 5.4 3.4 Z M 7.53 8.29 L 6.27 9.71 L 8.95 12.0 L 6.27 14.29 L 7.53 15.71 L 11.55 12.0 Z M 12.3 14.0 C 11.75 14.0 11.75 16.0 12.3 16.0 L 17.1 16.0 C 17.65 16.0 17.65 14.0 17.1 14.0 Z";
+    }
+
+    if root.filled && root.name == "bot": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.color;
+        stroke-width: 2.15px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 12.0 8.0 L 12.0 4.2 L 8.2 4.2 M 2.0 13.8 L 4.0 13.8 M 20.0 13.8 L 22.0 13.8";
+    }
+    if root.filled && root.name == "bot": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: transparent;
+        commands: "M 6.1 7.6 L 17.9 7.6 C 19.34 7.6 20.5 8.76 20.5 10.2 L 20.5 17.4 C 20.5 18.84 19.34 20.0 17.9 20.0 L 6.1 20.0 C 4.66 20.0 3.5 18.84 3.5 17.4 L 3.5 10.2 C 3.5 8.76 4.66 7.6 6.1 7.6 Z M 8.15 12.7 L 8.15 14.9 C 8.15 15.75 10.25 15.75 10.25 14.9 L 10.25 12.7 C 10.25 11.85 8.15 11.85 8.15 12.7 Z M 13.75 12.7 L 13.75 14.9 C 13.75 15.75 15.85 15.75 15.85 14.9 L 15.85 12.7 C 15.85 11.85 13.75 11.85 13.75 12.7 Z";
+    }
+
+    if root.name == "more": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: transparent;
+        commands: "M 4.3 9.7 C 5.57 9.7 6.6 10.73 6.6 12 C 6.6 13.27 5.57 14.3 4.3 14.3 C 3.03 14.3 2 13.27 2 12 C 2 10.73 3.03 9.7 4.3 9.7 Z M 12 9.7 C 13.27 9.7 14.3 10.73 14.3 12 C 14.3 13.27 13.27 14.3 12 14.3 C 10.73 14.3 9.7 13.27 9.7 12 C 9.7 10.73 10.73 9.7 12 9.7 Z M 19.7 9.7 C 20.97 9.7 22 10.73 22 12 C 22 13.27 20.97 14.3 19.7 14.3 C 18.43 14.3 17.4 13.27 17.4 12 C 17.4 10.73 18.43 9.7 19.7 9.7 Z";
+    }
+
+    if root.name == "github": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.color;
+        stroke: transparent;
+        commands: "M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943z";
+    }
+
+    if root.name != "more" && root.name != "github" && !(root.filled && (root.name == "users" || root.name == "user-plus" || root.name == "rotate" || root.name == "cable" || root.name == "wand" || root.name == "cli" || root.name == "bot")): Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.color;
+        stroke-width: root.stroke-w;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: root.name == "home" ?
+            "M 3 10.5 L 12 3 L 21 10.5 M 5 9.5 L 5 20 C 5 20.6 5.4 21 6 21 L 18 21 C 18.6 21 19 20.6 19 20 L 19 9.5 M 9.5 21 L 9.5 14 L 14.5 14 L 14.5 21" :
+        root.name == "users" ?
+            "M 16 21 L 16 19 C 16 16.8 14.2 15 12 15 L 6 15 C 3.8 15 2 16.8 2 19 L 2 21 M 9 11 C 11.2 11 13 9.2 13 7 C 13 4.8 11.2 3 9 3 C 6.8 3 5 4.8 5 7 C 5 9.2 6.8 11 9 11 Z M 22 21 L 22 19 C 22 17.3 20.8 15.8 19 15.3 M 16 3.3 C 17.8 3.8 19 5.3 19 7 C 19 8.7 17.8 10.2 16 10.7" :
+        root.name == "rotate" ?
+            "M 21 12 C 21 7 17 3 12 3 C 8.4 3 5.3 5.1 3.9 8.1 M 3 3.5 L 3.9 8.1 L 8.5 7.2 M 3 12 C 3 17 7 21 12 21 C 15.6 21 18.7 18.9 20.1 15.9 M 21 20.5 L 20.1 15.9 L 15.5 16.8" :
+        root.name == "user-plus" ?
+            "M 15 21 L 15 19 C 15 16.8 13.2 15 11 15 L 5 15 C 2.8 15 1 16.8 1 19 L 1 21 M 8 11 C 10.2 11 12 9.2 12 7 C 12 4.8 10.2 3 8 3 C 5.8 3 4 4.8 4 7 C 4 9.2 5.8 11 8 11 Z M 19 8 L 19 14 M 16 11 L 22 11" :
+        root.name == "settings" ?
+            "M 4 21 L 4 14 M 4 10 L 4 3 M 12 21 L 12 12 M 12 8 L 12 3 M 20 21 L 20 16 M 20 12 L 20 3 M 2 14 L 6 14 M 10 8 L 14 8 M 18 16 L 22 16" :
+        root.name == "plus" ?
+            "M 12 5 L 12 19 M 5 12 L 19 12" :
+        root.name == "refresh" ?
+            "M 20.5 4 L 20.5 9.5 L 15 9.5 M 3.5 12 C 3.5 7.3 7.3 3.5 12 3.5 C 15.1 3.5 17.8 5.2 19.3 7.7 L 20.5 9.5 M 3.5 20 L 3.5 14.5 L 9 14.5 M 20.5 12 C 20.5 16.7 16.7 20.5 12 20.5 C 8.9 20.5 6.2 18.8 4.7 16.3 L 3.5 14.5" :
+        root.name == "power" ?
+            "M 12 2.5 L 12 11.5 M 17.8 6.2 C 21 9.4 21 14.6 17.8 17.8 C 14.6 21 9.4 21 6.2 17.8 C 3 14.6 3 9.4 6.2 6.2" :
+        root.name == "trash" ?
+            "M 3 6 L 21 6 M 8 6 L 8 4 C 8 3 9 2.5 10 2.5 L 14 2.5 C 15 2.5 16 3 16 4 L 16 6 M 19 6 L 18 19.5 C 18 20.6 17.1 21.5 16 21.5 L 8 21.5 C 6.9 21.5 6 20.6 6 19.5 L 5 6 M 10 11 L 10 16.5 M 14 11 L 14 16.5" :
+        root.name == "search" ?
+            "M 11 19 C 15.4 19 19 15.4 19 11 C 19 6.6 15.4 3 11 3 C 6.6 3 3 6.6 3 11 C 3 15.4 6.6 19 11 19 Z M 21 21 L 16.7 16.7" :
+        root.name == "check" ?
+            "M 20 6 L 9 17 L 4 12" :
+        root.name == "x" ?
+            "M 18 6 L 6 18 M 6 6 L 18 18" :
+        root.name == "zap" ?
+            "M 13 2 L 4 13.5 L 11.5 13.5 L 10.5 22 L 20 10.5 L 12.5 10.5 Z" :
+        root.name == "sparkles" ?
+            "M 12 3 L 14.2 9.8 L 21 12 L 14.2 14.2 L 12 21 L 9.8 14.2 L 3 12 L 9.8 9.8 Z" :
+        root.name == "key" ?
+            "M 8 15 C 10.8 15 13 12.8 13 10 C 13 7.2 10.8 5 8 5 C 5.2 5 3 7.2 3 10 C 3 12.8 5.2 15 8 15 Z M 13 10 L 21 10 L 21 13.5 M 17.5 10 L 17.5 13" :
+        root.name == "globe" ?
+            "M 12 21 C 17 21 21 17 21 12 C 21 7 17 3 12 3 C 7 3 3 7 3 12 C 3 17 7 21 12 21 Z M 3 12 L 21 12 M 12 3 C 14.5 5.6 15.8 8.7 15.8 12 C 15.8 15.3 14.5 18.4 12 21 C 9.5 18.4 8.2 15.3 8.2 12 C 8.2 8.7 9.5 5.6 12 3 Z" :
+        root.name == "folder" ?
+            "M 21 18.5 C 21 19.6 20.1 20.5 19 20.5 L 5 20.5 C 3.9 20.5 3 19.6 3 18.5 L 3 5.5 C 3 4.4 3.9 3.5 5 3.5 L 9.5 3.5 L 11.5 6.5 L 19 6.5 C 20.1 6.5 21 7.4 21 8.5 Z" :
+        root.name == "download" ?
+            "M 20 15.5 L 20 18.5 C 20 19.6 19.1 20.5 18 20.5 L 6 20.5 C 4.9 20.5 4 19.6 4 18.5 L 4 15.5 M 7.5 10.5 L 12 15 L 16.5 10.5 M 12 15 L 12 3.5" :
+        root.name == "upload" ?
+            "M 20 15.5 L 20 18.5 C 20 19.6 19.1 20.5 18 20.5 L 6 20.5 C 4.9 20.5 4 19.6 4 18.5 L 4 15.5 M 16.5 8.5 L 12 4 L 7.5 8.5 M 12 4 L 12 15.5" :
+        root.name == "terminal" ?
+            "M 4 17 L 10 11.5 L 4 6 M 12 18.5 L 20 18.5" :
+        root.name == "eye" ?
+            "M 2.5 12 C 4.8 7.4 8.2 5.5 12 5.5 C 15.8 5.5 19.2 7.4 21.5 12 C 19.2 16.6 15.8 18.5 12 18.5 C 8.2 18.5 4.8 16.6 2.5 12 Z M 12 14.8 C 13.5 14.8 14.8 13.5 14.8 12 C 14.8 10.5 13.5 9.2 12 9.2 C 10.5 9.2 9.2 10.5 9.2 12 C 9.2 13.5 10.5 14.8 12 14.8 Z" :
+        root.name == "link" ?
+            "M 10 13 C 10.5 13.6 11.1 14 11.8 14.3 C 13.5 14.9 15.4 14.4 16.7 13.1 L 19.5 10.3 C 21.3 8.5 21.3 5.5 19.5 3.7 C 17.7 1.9 14.7 1.9 12.9 3.7 L 11.3 5.3 M 14 11 C 13.5 10.4 12.9 10 12.2 9.7 C 10.5 9.1 8.6 9.6 7.3 10.9 L 4.5 13.7 C 2.7 15.5 2.7 18.5 4.5 20.3 C 6.3 22.1 9.3 22.1 11.1 20.3 L 12.7 18.7" :
+        root.name == "shield" ?
+            "M 12 21.5 C 12 21.5 19.5 18 19.5 12 L 19.5 5.5 L 12 2.5 L 4.5 5.5 L 4.5 12 C 4.5 18 12 21.5 12 21.5 Z" :
+        root.name == "alert" ?
+            "M 10.3 4.2 L 2.2 18 C 1.6 19 2.3 20.2 3.5 20.2 L 20.5 20.2 C 21.7 20.2 22.4 19 21.8 18 L 13.7 4.2 C 13.1 3.1 10.9 3.1 10.3 4.2 Z M 12 9.2 L 12 13.2 M 12 16.8 L 12.01 16.8" :
+        root.name == "check-circle" ?
+            "M 12 21.7 C 17.4 21.7 21.7 17.4 21.7 12 C 21.7 6.6 17.4 2.3 12 2.3 C 6.6 2.3 2.3 6.6 2.3 12 C 2.3 17.4 6.6 21.7 12 21.7 Z M 8.3 12.2 L 10.8 14.7 L 15.8 9.4" :
+        root.name == "minus-circle" ?
+            "M 12 21.7 C 17.4 21.7 21.7 17.4 21.7 12 C 21.7 6.6 17.4 2.3 12 2.3 C 6.6 2.3 2.3 6.6 2.3 12 C 2.3 17.4 6.6 21.7 12 21.7 Z M 7.8 12 L 16.2 12" :
+        root.name == "cable" ?
+            "M 3.2 3.0 L 3.2 6.0 M 6.8 3.0 L 6.8 6.0 M 2.0 6.0 L 8.0 6.0 L 8.0 8.4 C 8.0 10.1 6.7 11.2 5.0 11.2 C 3.3 11.2 2.0 10.1 2.0 8.4 Z M 5.0 11.2 L 5.0 17.5 C 5.0 19.43 6.57 21.0 8.5 21.0 C 10.43 21.0 12.0 19.43 12.0 17.5 L 12.0 6.5 C 12.0 4.57 13.57 3.0 15.5 3.0 C 17.43 3.0 19.0 4.57 19.0 6.5 L 19.0 12.8 M 16.0 18.0 L 22.0 18.0 L 22.0 15.6 C 22.0 13.9 20.7 12.8 19.0 12.8 C 17.3 12.8 16.0 13.9 16.0 15.6 Z M 17.2 18.0 L 17.2 21.0 M 20.8 18.0 L 20.8 21.0" :
+        root.name == "wand" ?
+            "M 3.05 18.05 L 18.05 3.05 C 18.85 2.25 20.15 2.25 20.95 3.05 C 21.75 3.85 21.75 5.15 20.95 5.95 L 5.95 20.95 C 5.15 21.75 3.85 21.75 3.05 20.95 C 2.25 20.15 2.25 18.85 3.05 18.05 Z M 14.05 7.05 L 16.95 9.95 M 5.2 6.8 L 5.2 10.8 M 3.2 8.8 L 7.2 8.8 M 10.2 3.2 L 10.2 5.4 M 9.1 4.3 L 11.3 4.3 M 18.2 13.4 L 18.2 17.6 M 16.1 15.5 L 20.3 15.5" :
+        root.name == "cli" ?
+            "M 5.4 3.8 L 18.6 3.8 C 20.04 3.8 21.2 4.96 21.2 6.4 L 21.2 17.6 C 21.2 19.04 20.04 20.2 18.6 20.2 L 5.4 20.2 C 3.96 20.2 2.8 19.04 2.8 17.6 L 2.8 6.4 C 2.8 4.96 3.96 3.8 5.4 3.8 Z M 6.9 9.0 L 10.3 12.0 L 6.9 15.0 M 12.3 15.0 L 17.1 15.0" :
+        root.name == "bot" ?
+            "M 6.4 8.0 L 17.6 8.0 C 18.93 8.0 20.0 9.07 20.0 10.4 L 20.0 17.2 C 20.0 18.53 18.93 19.6 17.6 19.6 L 6.4 19.6 C 5.07 19.6 4.0 18.53 4.0 17.2 L 4.0 10.4 C 4.0 9.07 5.07 8.0 6.4 8.0 Z M 12.0 8.0 L 12.0 4.2 L 8.2 4.2 M 2.0 13.8 L 4.0 13.8 M 20.0 13.8 L 22.0 13.8 M 9.2 12.5 L 9.2 15.1 M 14.8 12.5 L 14.8 15.1" :
+        root.name == "chevron-down" ?
+            "M 6 9 L 12 15 L 18 9" :
+            "M 9 18 L 15 12 L 9 6";
+    }
+}
+
+/// Kartu permukaan bersih (gaya panel studio CapCut)
+export component Card inherits Rectangle {
+    in property <color> bg: Theme.bg-surface;
+    in property <color> border-col: Theme.border-default;
+    in property <length> radius: Theme.radius-md;
+
+    background: root.bg;
+    border-radius: root.radius;
+    border-width: 1px;
+    border-color: root.border-col;
+}
+
+/// Pill Status Ringkas (tidak pernah melar)
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> fg: Theme.text-secondary;
+    in property <color> bg: Theme.bg-elevated;
+    in property <color> border-col: transparent;
+    in property <bool> dot: false;
+
+    height: 22px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 11px;
+    background: root.bg;
+    border-width: root.border-col == transparent ? 0px : 1px;
+    border-color: root.border-col;
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 5px;
+        alignment: center;
+
+        if root.dot: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: root.fg;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.fg;
+            font-size: 11.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Tombol Aksi (primary, secondary, success, danger, danger-soft, accent-soft, ghost)
+export component ActionButton inherits Rectangle {
+    in property <string> text: "";
+    in property <string> icon: "";
+    in property <string> variant: "secondary";
+    in property <bool> enabled: true;
+    in property <bool> compact: false;
+    callback clicked();
+
+    height: root.compact ? 30px : 36px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: root.compact ? Theme.radius-xs : Theme.radius-sm;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    property <bool> hovered: ta.has-hover && root.enabled;
+    property <bool> pressed: ta.pressed && root.enabled;
+
+    background: root.variant == "primary" ?
+            (root.pressed ? Theme.accent-press : root.hovered ? Theme.accent-hover : Theme.accent) :
+        root.variant == "success" ?
+            (root.pressed ? #17A86A : root.hovered ? Theme.emerald-hover : Theme.emerald) :
+        root.variant == "danger" ?
+            (root.pressed ? #C93C39 : root.hovered ? Theme.rose-hover : Theme.rose) :
+        root.variant == "danger-soft" ?
+            (root.pressed ? #EF53503D : root.hovered ? #EF53502E : Theme.rose-soft) :
+        root.variant == "accent-soft" ?
+            (root.pressed ? #00C1CD48 : root.hovered ? #00C1CD36 : #00C1CD24) :
+        root.variant == "ghost-danger" ?
+            (root.pressed ? #EF535038 : root.hovered ? Theme.rose-soft : transparent) :
+        root.variant == "ghost" ?
+            (root.pressed ? Theme.bg-elevated : root.hovered ? Theme.bg-hover : transparent) :
+            (root.pressed ? Theme.bg-sidebar : root.hovered ? Theme.bg-hover : Theme.bg-elevated);
+
+    border-width: root.variant == "primary" || root.variant == "success" || root.variant == "danger" || root.variant == "ghost" || root.variant == "ghost-danger" ? 0px : 1px;
+    border-color: root.variant == "danger-soft" ? Theme.rose-border :
+        root.variant == "accent-soft" ? (root.hovered ? #1EDCE890 : #00C1CD70) :
+        (root.hovered ? Theme.border-strong : Theme.border-default);
+
+    property <color> fg: root.variant == "primary" || root.variant == "success" ?
+            Theme.text-on-accent :
+        root.variant == "danger" ? #FFFFFF :
+        root.variant == "danger-soft" ? Theme.rose :
+        root.variant == "ghost-danger" ? (root.hovered || root.pressed ? Theme.rose : Theme.text-muted) :
+        root.variant == "accent-soft" ? (root.hovered ? #52EBF4 : #2CE0EB) :
+        Theme.text-primary;
+
+    animate background { duration: 100ms; easing: ease-out; }
+    animate border-color { duration: 100ms; easing: ease-out; }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: root.compact ? (root.text == "" ? 7px : 12px) : 14px;
+        padding-right: root.compact ? (root.text == "" ? 7px : 12px) : 14px;
+        spacing: 6px;
+        alignment: center;
+
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                size: root.compact ? 15.5px : 16.5px;
+                color: root.fg;
+            }
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: root.fg;
+            font-size: root.compact ? 12.5px : 13.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Item Navigasi Top Bar (Persis CapCut Desktop: rapih, dempet, ikon solid Cyan saat aktif, outline terang #DFDFDF saat nonaktif, tanpa garis bawah)
+export component TopNavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active: false;
+    in property <bool> dot-active: false;
+    in property <color> dot-color: Theme.emerald;
+    in property <bool> compact: false;
+    callback clicked();
+
+    min-width: 56px;
+    height: 50px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.clicked();
+        }
+    }
+
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 5px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 3px;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                size: 21px;
+                stroke-w: 1.9px;
+                filled: root.active;
+                color: root.active ? Theme.accent : (ta.has-hover ? #FFFFFF : #E8E8E8);
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : (ta.has-hover ? #FFFFFF : #E8E8E8);
+            font-size: 11.5px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+
+    // Tanpa titik indikator pada ikon tab (bersih persis CapCut)
+}
+
+/// Item Navigasi Sidebar
+export component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active: false;
+    in property <string> badge: "";
+    in property <color> badge-color: Theme.text-secondary;
+    in property <bool> dot-active: false;
+    callback clicked();
+
+    height: 40px;
+    border-radius: Theme.radius-sm;
+    background: root.active ? Theme.bg-active-nav : (ta.has-hover ? Theme.bg-elevated : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: root.active ? Theme.accent-border : transparent;
+
+    animate background { duration: 100ms; easing: ease-out; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.clicked();
+        }
+    }
+
+    if root.active: Rectangle {
+        x: 0px;
+        y: 9px;
+        width: 3px;
+        height: parent.height - 18px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 11px;
+        spacing: 11px;
+        alignment: stretch;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                size: 16.5px;
+                color: root.active ? Theme.accent-hover : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            font-size: 13.5px;
+            font-weight: root.active ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        if root.dot-active: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 4px;
+                background: Theme.emerald;
+            }
+        }
+
+        if root.badge != "" && !root.dot-active: VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.badge;
+                color: root.active ? Theme.accent-hover : root.badge-color;
+                font-size: 11.5px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+/// Progress bar kuota dengan warna otomatis
+export component QuotaBar inherits HorizontalLayout {
+    in property <float> percent: -1.0;
+    in property <string> label-text: "—";
+    in property <length> bar-width: 60px;
+    in property <bool> show-label: true;
+
+    spacing: 8px;
+    alignment: start;
+    vertical-stretch: 0;
+    horizontal-stretch: 0;
+
+    property <float> clamped: Math.max(0.0, Math.min(100.0, root.percent));
+    property <color> fill-col:
+        root.percent < 0.0 ? Theme.border-default :
+        root.percent >= 50.0 ? Theme.accent :
+        root.percent >= 15.0 ? Theme.amber :
+        Theme.rose;
+
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: root.bar-width;
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.bg-hover;
+            clip: true;
+
+            if root.percent >= 0.0: Rectangle {
+                x: 0px;
+                y: 0px;
+                height: parent.height;
+                width: parent.width * (root.clamped / 100.0);
+                border-radius: 3px;
+                background: root.fill-col;
+                animate width { duration: 200ms; easing: ease-out; }
+            }
+        }
+    }
+
+    if root.show-label: Text {
+        text: root.label-text;
+        color: root.percent < 0.0 ? #8E8E95 :
+            root.percent < 15.0 ? Theme.rose : #F3F3F5;
+        font-size: 12.5px;
+        font-weight: 600;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        min-width: 36px;
+    }
+}
+
+/// Input Teks Modern (klik di mana saja langsung fokus + tombol hapus opsional)
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: "";
+    in property <string> icon: "";
+    in property <bool> secret: false;
+    in property <bool> clearable: false;
+    in property <bool> enabled: true;
+    callback accepted(string);
+    callback edited(string);
+
+    property <int> clear-seq: FocusBridge.clear-seq;
+    changed clear-seq => { ti.clear-focus(); }
+
+    height: 36px;
+    border-radius: Theme.radius-sm;
+    background: Theme.bg-input;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.border-focus : Theme.border-default;
+    animate border-color { duration: 100ms; }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.text;
+        clicked => { ti.focus(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 9px;
+        spacing: 8px;
+
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                size: 14px;
+                color: ti.has-focus ? Theme.text-secondary : Theme.text-muted;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            if root.text == "" && root.placeholder != "": Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                color: #8E8E95;
+                font-size: 13.5px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            ti := TextInput {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text <=> root.text;
+                enabled: root.enabled;
+                color: #F3F3F5;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: #F3F3F5;
+                font-size: 13.5px;
+                vertical-alignment: center;
+                single-line: true;
+                input-type: root.secret ? InputType.password : InputType.text;
+                accepted => {
+                    self.clear-focus();
+                    root.accepted(self.text);
+                }
+                key-pressed(ev) => {
+                    if ev.text == Key.Escape {
+                        self.clear-focus();
+                        return accept;
+                    }
+                    return reject;
+                }
+                edited => { root.edited(self.text); }
+            }
+        }
+
+        if root.clearable && root.text != "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: clr-ta.has-hover ? Theme.bg-hover : transparent;
+                clr-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.text = "";
+                        root.edited("");
+                    }
+                }
+                Icon {
+                    x: 4px;
+                    y: 4px;
+                    name: "x";
+                    size: 12px;
+                    color: Theme.text-muted;
+                }
+            }
+        }
+    }
+}
+
+/// Area penangkap klik di luar popover (tutup seketika saat tombol mouse ditekan)
+export component PopoverDismissArea inherits TouchArea {
+    in-out property <bool> open: false;
+
+    pointer-event(ev) => {
+        if ev.kind == PointerEventKind.down {
+            FocusBridge.clear-seq += 1;
+            root.open = false;
+        }
+    }
+}
+
+/// Item Baris Menu Popover (gaya dropdown modern: ikon + label + nilai di kanan)
+export component DropdownMenuItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon: "";
+    in property <int> count: -1;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> has-submenu: false;
+    in property <bool> reserve-submenu-slot: false;
+    in property <bool> submenu-open: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    callback hovered();
+
+    height: 34px;
+    border-radius: 7px;
+    opacity: root.enabled ? 1.0 : 0.42;
+    background: (ta.has-hover && root.enabled) || root.submenu-open ? (root.danger ? Theme.rose-soft : Theme.bg-hover) :
+        (root.active ? (root.danger ? #EF535018 : #00C1CD1A) : transparent);
+    animate background { duration: 90ms; }
+    animate opacity { duration: 120ms; easing: ease-out; }
+
+    property <bool> is-hovered: ta.has-hover;
+    changed is-hovered => {
+        if root.is-hovered {
+            root.hovered();
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.clicked();
+        }
+    }
+
+    property <color> fg: root.danger ? #F07875 :
+        (root.active ? Theme.accent : Theme.text-primary);
+    property <color> icon-col: root.danger ? #F07875 :
+        (root.active ? Theme.accent : Theme.text-secondary);
+    property <color> count-col: root.danger ? #E07A78 :
+        (root.active ? Theme.accent : Theme.text-muted);
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                size: 16.5px;
+                color: root.icon-col;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.fg;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        if root.count >= 0: Text {
+            text: root.count;
+            color: root.count-col;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        if root.has-submenu || root.reserve-submenu-slot: VerticalLayout {
+            width: 13px;
+            alignment: center;
+            if root.has-submenu: Icon {
+                name: "chevron-right";
+                size: 13px;
+                color: root.submenu-open || ta.has-hover ? Theme.text-primary : Theme.text-muted;
+            }
+        }
+    }
+}
+
+/// Opsi Segmented Control
+export component SegmentOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 6px;
+    background: root.active ? Theme.accent : (ta.has-hover ? Theme.bg-hover : transparent);
+    animate background { duration: 110ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text-on-accent : #B6B6BC;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Toggle Switch (presisi rata tengah)
+export component SwitchToggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: 42px;
+    height: 24px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 12px;
+    background: root.checked ? Theme.emerald : Theme.bg-hover;
+    border-width: 1px;
+    border-color: root.checked ? Theme.emerald : Theme.border-strong;
+    opacity: root.enabled ? 1.0 : 0.45;
+    animate background { duration: 140ms; }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: #FFFFFF;
+        y: (parent.height - self.height) / 2;
+        x: root.checked ? parent.width - self.width - 4px : 4px;
+        animate x { duration: 140ms; easing: ease-out; }
+    }
+}
+
+/// Stepper Angka (- nilai +)
+export component StepperControl inherits Rectangle {
+    in property <string> display-value;
+    in property <bool> enabled: true;
+    callback decrement();
+    callback increment();
+
+    height: 36px;
+    border-radius: Theme.radius-sm;
+    background: Theme.bg-input;
+    border-width: 1px;
+    border-color: Theme.border-default;
+    clip: true;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 4px;
+
+        Rectangle {
+            width: 30px;
+            border-radius: 5px;
+            background: minus-ta.pressed && root.enabled ? Theme.bg-surface :
+                (minus-ta.has-hover && root.enabled ? Theme.bg-hover : Theme.bg-elevated);
+            animate background { duration: 90ms; }
+            minus-ta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => {
+                    FocusBridge.clear-seq += 1;
+                    root.decrement();
+                }
+            }
+            Text {
+                text: "−";
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.display-value;
+            color: #F3F3F5;
+            font-size: 13.5px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            min-width: 48px;
+            horizontal-stretch: 1;
+        }
+
+        Rectangle {
+            width: 30px;
+            border-radius: 5px;
+            background: plus-ta.pressed && root.enabled ? Theme.bg-surface :
+                (plus-ta.has-hover && root.enabled ? Theme.bg-hover : Theme.bg-elevated);
+            animate background { duration: 90ms; }
+            plus-ta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => {
+                    FocusBridge.clear-seq += 1;
+                    root.increment();
+                }
+            }
+            Text {
+                text: "+";
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+/// Tombol kontrol jendela titlebar custom (Minimize, Maximize/Restore, Close)
+export component TitlebarButton inherits Rectangle {
+    in property <string> kind: "min";
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 44px;
+    height: 34px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    background: root.danger ?
+        (ta.pressed ? #A82316 : ta.has-hover ? #C42B1C : transparent) :
+        (ta.pressed ? #36363A : ta.has-hover ? #2B2B2E : transparent);
+    animate background { duration: 80ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 10px;
+        height: 10px;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        stroke: (root.danger && ta.has-hover) ? #FFFFFF : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+        stroke-width: 1.15px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: root.kind == "min" ?
+            "M 0.5 5 L 9.5 5" :
+        root.kind == "max" ?
+            "M 1 1 L 9 1 L 9 9 L 1 9 Z" :
+        root.kind == "restore" ?
+            "M 2.5 2.5 L 2.5 0.8 L 9.2 0.8 L 9.2 7.5 L 7.5 7.5 M 0.8 2.5 L 7.5 2.5 L 7.5 9.2 L 0.8 9.2 Z" :
+            "M 1.2 1.2 L 8.8 8.8 M 8.8 1.2 L 1.2 8.8";
+    }
+}
+
+/// Pegangan resize tepi/sudut untuk jendela custom tanpa frame OS
+export component ResizeHandle inherits TouchArea {
+    in property <string> dir;
+    callback start-resize(string);
+
+    pointer-event(ev) => {
+        if ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down {
+            root.start-resize(root.dir);
+        }
+    }
+}

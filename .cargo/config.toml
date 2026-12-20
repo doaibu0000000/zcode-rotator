@@ -1,0 +1,20 @@
+# Folder nama project mengandung spasi, dan dlltool (binutils) milik rustc
+# gagal membuat import library raw-dylib pada path ber-spasi — maka target
+# build dipindah ke path tanpa spasi.
+[build]
+target-dir = "C:/Users/agung/.zr-build/target"
+
+# Toolchain windows-gnu di mesin ini tidak menemukan dlltool lewat PATH
+# (dibutuhkan crate raw-dylib, mis. getrandom 0.4 via cc/jobserver).
+# Arahkan eksplisit ke dlltool bundel rustup.
+[target.x86_64-pc-windows-gnu]
+rustflags = [
+    '-C',
+    'dlltool=C:\Users\agung\.zr-tools\mingw64\bin\dlltool.exe',
+]
+
+# Crate berbasis C (ring, mimalloc, zstd-sys dari zr-net) butuh compiler C:
+# pakai mingw-w64 portabel (WinLibs 16.2.0) yang diekstrak lokal.
+[env]
+CC_x86_64_pc_windows_gnu = 'C:\Users\agung\.zr-tools\mingw64\bin\gcc.exe'
+AR_x86_64_pc_windows_gnu = 'C:\Users\agung\.zr-tools\mingw64\bin\ar.exe'

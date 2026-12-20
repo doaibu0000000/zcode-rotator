@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="9 11 113 113">
+  <defs>
+    <mask id="head-cut">
+      <rect x="0" y="0" width="128" height="128" fill="white"/>
+      <!-- Eye holes cleanly punched transparent -->
+      <circle cx="38" cy="64" r="4.5" fill="black"/>
+      <circle cx="70" cy="64" r="4.5" fill="black"/>
+      <!-- Clean separation halo around overlapping gear -->
+      <circle cx="90" cy="86" r="28" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#head-cut)" fill="#7DD645">
+    <!-- Left & Right antennae -->
+    <line x1="36" y1="43" x2="26" y2="26" stroke="#7DD645" stroke-width="5.5" stroke-linecap="round"/>
+    <line x1="72" y1="43" x2="82" y2="26" stroke="#7DD645" stroke-width="5.5" stroke-linecap="round"/>
+    <!-- Semi-circular Android head dome with subtle rounded bottom corners -->
+    <path d="M16,81 A38,37 0 0,1 92,81 L92,84 A4,4 0 0,1 88,88 L20,88 A4,4 0 0,1 16,84 Z"/>
+  </g>
+  <path fill="#23BAC2" fill-rule="evenodd" d="M108.66,82.44L114.87,83.45L114.87,88.55L108.66,89.56L105.71,96.68L109.39,101.78L105.78,105.39L100.68,101.71L93.56,104.66L92.55,110.87L87.45,110.87L86.44,104.66L79.32,101.71L74.22,105.39L70.61,101.78L74.29,96.68L71.34,89.56L65.13,88.55L65.13,83.45L71.34,82.44L74.29,75.32L70.61,70.22L74.22,66.61L79.32,70.29L86.44,67.34L87.45,61.13L92.55,61.13L93.56,67.34L100.68,70.29L105.78,66.61L109.39,70.22L105.71,75.32Z M97.50,86.00 A7.5,7.5 0 1,0 82.50,86.00 A7.5,7.5 0 1,0 97.50,86.00Z"/>
+</svg>

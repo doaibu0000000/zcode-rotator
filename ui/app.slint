@@ -1,0 +1,2052 @@
+// ui/app.slint — Root Desktop Window (Top Nav Bar, Compact, Smart-Responsive)
+
+import { ListView } from "std-widgets.slint";
+import { Theme, FocusBridge, AccountItem, RotationLogItem, LogLineItem, CatalogItem, BuiltInSubagentItem, CustomDomainItem, BlockedDomainItem } from "theme.slint";
+import { Card, Badge, Icon, ActionButton, TopNavItem, QuotaBar, TextField, PopoverDismissArea, TitlebarButton, ResizeHandle } from "components.slint";
+import { AccountsView } from "views/accounts.slint";
+import { RotationView } from "views/rotation.slint";
+import { AddAccountView } from "views/add.slint";
+import { McpServerView } from "views/mcp.slint";
+import { CliView } from "views/cli.slint";
+import { SkillsView } from "views/skills.slint";
+import { CatalogIcon } from "views/catalog.slint";
+import { SubagentsView } from "views/subagents.slint";
+
+export { AccountItem, RotationLogItem, LogLineItem, CustomDomainItem, BlockedDomainItem }
+
+export component AppWindow inherits Window {
+    title: "ZCode Rotator";
+    icon: @image-url("assets/zcode.png");
+    no-frame: true;
+    default-font-family: "Segoe UI";
+    background: Theme.bg-canvas;
+    preferred-width: 780px;
+    preferred-height: 584px;
+    min-width: 720px;
+    min-height: 508px;
+
+    // ---- Breakpoints Responsif Otomatis ----
+    property <bool> is-compact: root.width < 880px;
+    property <bool> is-wide: root.width >= 1060px;
+    property <length> titlebar-h: 34px;
+
+    // ---- Navigasi (7 Menu Bersih) ----
+    // 0 = Daftar Akun, 1 = Tambah Akun, 2 = Rotasi, 3 = MCP Server, 4 = CLI, 5 = Skills, 6 = Subagents
+    in-out property <int> active-tab: 0;
+
+    // ---- Metadata Sistem ----
+    in property <string> app-version: "4.0.0";
+    in property <string> zcode-version-label: "version —";
+    in-out property <bool> is-maximized: false;
+    in property <bool> zcode-running: false;
+    in property <bool> is-busy: false;
+    in property <string> busy-label: "";
+
+    // ---- Akun Aktif ----
+    in property <string> active-email: "—";
+    in property <float> active-glm54-pct: -1.0;
+    in property <string> active-glm54-text: "—";
+    in property <float> active-flash-pct: -1.0;
+    in property <string> active-flash-text: "—";
+
+    // ---- Daftar Akun ----
+    in property <[AccountItem]> accounts;
+    in-out property <string> search-query: "";
+    in-out property <int> filter-mode: 0;
+    in-out property <bool> filter-menu-open: false;
+    in property <int> count-all: 0;
+    in property <int> count-ready: 0;
+    in property <int> count-noplan: 0;
+    in property <int> count-error: 0;
+    in-out property <bool> bulk-mode: false;
+    in property <int> selected-count: 0;
+    in property <bool> is-refreshing: false;
+    in property <int> refresh-done: 0;
+    in property <int> refresh-total: 0;
+
+    // ---- Rotasi Otomatis ----
+    in property <bool> rotation-running: false;
+    in property <string> rotation-model: "GLM-5.4";
+    in property <int> rotation-threshold: 10;
+    in property <int> rotation-interval: 45;
+    in property <string> rotation-started-at: "—";
+    in property <string> rotation-active-account: "—";
+    in property <float> rotation-active-pct: -1.0;
+    in property <string> rotation-active-pct-text: "—";
+    in property <bool> rotation-model-ok: false;
+    in property <string> rotation-warning: "";
+    in property <[RotationLogItem]> rotation-logs;
+
+    // ---- Tambah Akun (Buat Otomatis) ----
+    in property <string> create-ip: "Memeriksa...";
+    in property <int> create-ip-used: 0;
+    in property <int> create-ip-remaining: 5;
+    in property <bool> create-ip-checked: false;
+    in property <bool> create-ip-checking: false;
+    in property <bool> create-running: false;
+
+    // ---- Domain Sendiri & Jeda Blokir 1 Minggu ----
+    in property <string> domain-summary: "tmailgo.com";
+    in property <int> domain-summary-kind: 0; // 0 = tmailgo, 1 = domain sendiri aktif, 2 = peringatan / jeda
+    in property <int> blocked-domain-count: 0;
+    in-out property <bool> domain-modal-open: false;
+    in-out property <int> domain-modal-tab: 0; // 0 = Domain Sendiri, 1 = Inbox IMAP, 2 = Jeda 1 Minggu
+    in property <int> domain-mode: 0;          // 0 = CustomFirst, 1 = CustomOnly, 2 = Combined, 3 = TmailOnly
+    in-out property <string> domain-input: "";
+    in property <[CustomDomainItem]> custom-domains;
+    in property <[BlockedDomainItem]> blocked-domains;
+    in property <bool> domain-mx-checking: false;
+    in-out property <string> imap-host: "imap.gmail.com";
+    in-out property <string> imap-port: "993";
+    in-out property <string> imap-user: "";
+    in-out property <string> imap-password: "";
+    in property <bool> imap-configured: false;
+    in property <bool> imap-testing: false;
+    in property <string> imap-status-text: "";
+    in property <int> imap-status-kind: 0;     // 0 = info, 1 = ok, 2 = warn, 3 = err
+
+    // ---- Log Aktivitas ----
+    in property <[LogLineItem]> live-logs;
+
+    // ---- Katalog MCP / CLI / Skills ----
+    in property <[CatalogItem]> mcp-items;
+    in property <[CatalogItem]> cli-items;
+    in property <[CatalogItem]> skill-items;
+    in property <int> mcp-total: 0;
+    in property <int> cli-total: 0;
+    in property <int> skill-total: 0;
+    in property <int> mcp-installed: 0;
+    in property <int> cli-installed: 0;
+    in property <int> skill-installed: 0;
+    in-out property <string> catalog-search: "";
+    in-out property <int> catalog-filter: 0;
+    in property <string> catalog-busy-id: "";
+    in property <string> catalog-progress: "";
+    in property <string> catalog-progress-badge: "";
+    in property <int> catalog-progress-pct: -1;
+    in property <bool> catalog-progress-downloading: true;
+    in property <bool> catalog-loading: false;
+    in-out property <bool> catalog-detail-open: false;
+    in property <CatalogItem> catalog-detail-item;
+
+    // ---- Subagents ZCode ----
+    in property <[BuiltInSubagentItem]> subagent-builtins;
+
+    // ---- Modal Detail Akun ----
+    in-out property <bool> detail-open: false;
+    in property <AccountItem> detail-account;
+
+    // ---- Modal Konfirmasi Hapus ----
+    in-out property <bool> delete-confirm-open: false;
+    in property <string> delete-confirm-title: "";
+    in property <string> delete-confirm-body: "";
+
+    // ---- Modal Prompt Interaktif ----
+    in-out property <bool> prompt-open: false;
+    in property <string> prompt-title: "Konfirmasi";
+    in property <string> prompt-message: "";
+    in-out property <string> prompt-input: "";
+    in property <bool> prompt-show-input: false;
+    in property <bool> prompt-is-alert: false;
+    in property <string> prompt-ok-label: "Lanjutkan";
+    in property <string> prompt-cancel-label: "Batal";
+
+    // ---- Toast ----
+    in property <bool> toast-visible: false;
+    in property <string> toast-text: "";
+    in property <int> toast-kind: 0; // 0=info, 1=ok, 2=warn, 3=err
+
+    // ---- Callbacks ----
+    callback tab-changed(int);
+    callback refresh-balances();
+    callback capture-active();
+    callback restart-zcode();
+    callback search-changed(string);
+    callback set-filter(int);
+    callback export-filter-accounts(int);
+    callback delete-filter-accounts(int);
+    callback toggle-bulk-mode();
+    callback toggle-select-account(string);
+    callback select-all-visible();
+    callback clear-selection();
+    callback request-bulk-delete();
+    callback request-single-delete(string);
+    callback confirm-delete();
+    callback cancel-delete();
+
+    callback hot-switch(string);
+    callback hot-switch-with-model(string, string);
+    callback restart-switch(string);
+    callback open-account-detail(string);
+    callback refresh-account-session(string);
+    callback claim-account(string);
+    callback activate-account(string);
+
+    callback start-rotation(string);
+    callback stop-rotation();
+    callback set-rotation-model(string);
+    callback set-rotation-threshold(int);
+    callback set-rotation-interval(int);
+    callback reload-rotation-logs();
+
+    callback start-create(int);
+    callback cancel-create();
+    callback import-accounts();
+    callback open-domain-manager();
+    callback domain-add(string);
+    callback domain-remove(string);
+    callback domain-set-mode(int);
+    callback domain-check-mx();
+    callback domain-save-imap(string, string, string, string);
+    callback domain-test-imap(string, string, string, string);
+    callback domain-refresh();
+
+    callback clear-logs();
+    callback catalog-search-changed(string);
+    callback catalog-set-filter(int);
+    callback catalog-install(string);
+    callback catalog-uninstall(string);
+    callback catalog-open-detail(string);
+    callback catalog-open-repo(string);
+    callback catalog-reload();
+    callback catalog-open-folder(int);
+    callback subagents-reload();
+    callback subagents-open-folder();
+    callback subagents-set-builtin-model(string, string, string);
+    callback subagents-set-count(string, int);
+    callback prompt-respond(bool, string);
+    callback dismiss-toast();
+
+    callback drag-window();
+    callback resize-window(string);
+    callback minimize-window();
+    callback toggle-maximize();
+    callback close-window();
+
+    // =========================================================================
+    // MAIN LAYOUT — HEADER HITAM CUSTOM (#1C1C1C) DEMPET PANEL STUDIO (#303030 / #262626)
+    // =========================================================================
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: Theme.bg-canvas;
+        border-width: root.is-maximized ? 0px : 1px;
+        border-color: #2E2E32;
+        border-radius: root.is-maximized ? 0px : 8px;
+        clip: true;
+
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            pointer-event(ev) => {
+                if ev.kind == PointerEventKind.down {
+                    FocusBridge.clear-seq += 1;
+                }
+            }
+        }
+
+        VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            spacing: 0px;
+
+            // ---- Header Bar Hitam Custom (34px, menempel langsung ke panel abu-abu #303030) ----
+            Rectangle {
+                height: root.titlebar-h;
+                vertical-stretch: 0;
+                background: Theme.bg-canvas;
+
+                TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: Math.max(0px, parent.width - 132px);
+                    height: parent.height;
+                    double-clicked => {
+                        FocusBridge.clear-seq += 1;
+                        root.toggle-maximize();
+                    }
+                    pointer-event(ev) => {
+                        if ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down {
+                            FocusBridge.clear-seq += 1;
+                            root.filter-menu-open = false;
+                            root.drag-window();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    width: 100%;
+                    height: 100%;
+                    padding-left: 12px;
+                    padding-right: 0px;
+                    alignment: space-between;
+
+                    // Kiri: 1 baris presisi — Logo Z (16px) · ZCode Rotator | version ...
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("assets/zcode.png");
+                                width: 16px;
+                                height: 16px;
+                                image-fit: contain;
+                            }
+                        }
+
+                        Text {
+                            text: "ZCode Rotator";
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 1px;
+                                height: 11px;
+                                background: Theme.border-default;
+                            }
+                        }
+
+                        Text {
+                            text: root.zcode-version-label;
+                            color: #828288;
+                            font-size: 11px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // Kanan: Tombol kontrol jendela
+                    HorizontalLayout {
+                        spacing: 0px;
+                        alignment: end;
+
+                        TitlebarButton {
+                            height: root.titlebar-h;
+                            kind: "min";
+                            clicked => { root.minimize-window(); }
+                        }
+                        TitlebarButton {
+                            height: root.titlebar-h;
+                            kind: root.is-maximized ? "restore" : "max";
+                            clicked => { root.toggle-maximize(); }
+                        }
+                        TitlebarButton {
+                            height: root.titlebar-h;
+                            kind: "close";
+                            danger: true;
+                            clicked => { root.close-window(); }
+                        }
+                    }
+                }
+            }
+
+            // ---- Wadah Panel Studio (menempel langsung di bawah header hitam, gutter 6px di kiri/kanan/bawah) ----
+            VerticalLayout {
+                vertical-stretch: 1;
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-bottom: 6px;
+                padding-top: 0px;
+
+                // ---- Satu Panel Studio Terpadu (radius 8px, persis panel utama CapCut) ----
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg-sidebar;
+                    border-radius: Theme.radius-md;
+                    clip: true;
+
+            VerticalLayout {
+                width: 100%;
+                height: 100%;
+                spacing: 0px;
+
+                // ---- Tab Strip Atas Khas CapCut (#303030, tinggi 52px, rata tengah) ----
+                Rectangle {
+                    height: 52px;
+                    vertical-stretch: 0;
+                    background: #303030;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        alignment: center;
+                        spacing: 8px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            TopNavItem {
+                                label: "Daftar Akun";
+                                icon: "users";
+                                compact: root.is-compact;
+                                active: root.active-tab == 0;
+                                clicked => {
+                                    root.filter-menu-open = false;
+                                    root.active-tab = 0;
+                                    root.tab-changed(0);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TopNavItem {
+                                label: "Tambah Akun";
+                                icon: "user-plus";
+                                dot-active: root.create-running;
+                                dot-color: Theme.accent-hover;
+                                compact: root.is-compact;
+                                active: root.active-tab == 1;
+                                clicked => {
+                                    root.filter-menu-open = false;
+                                    root.active-tab = 1;
+                                    root.tab-changed(1);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TopNavItem {
+                                label: "Rotasi";
+                                icon: "rotate";
+                                dot-active: root.rotation-running;
+                                compact: root.is-compact;
+                                active: root.active-tab == 2;
+                                clicked => {
+                                    root.filter-menu-open = false;
+                                    root.active-tab = 2;
+                                    root.tab-changed(2);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TopNavItem {
+                                label: "MCP Server";
+                                icon: "cable";
+                                compact: root.is-compact;
+                                active: root.active-tab == 3;
+                                clicked => {
+                                    root.filter-menu-open = false;
+                                    root.active-tab = 3;
+                                    root.tab-changed(3);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TopNavItem {
+                                label: "CLI";
+                                icon: "cli";
+                                compact: root.is-compact;
+                                active: root.active-tab == 4;
+                                clicked => {
+                                    root.filter-menu-open = false;
+                                    root.active-tab = 4;
+                                    root.tab-changed(4);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TopNavItem {
+                                label: "Skills";
+                                icon: "wand";
+                                compact: root.is-compact;
+                                active: root.active-tab == 5;
+                                clicked => {
+                                    root.filter-menu-open = false;
+                                    root.active-tab = 5;
+                                    root.tab-changed(5);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TopNavItem {
+                                label: "Subagents";
+                                icon: "bot";
+                                compact: root.is-compact;
+                                active: root.active-tab == 6;
+                                clicked => {
+                                    root.filter-menu-open = false;
+                                    root.active-tab = 6;
+                                    root.tab-changed(6);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Garis pemisah tipis 1px khas CapCut (#1B1B1C) antara tab strip & isi panel
+                Rectangle {
+                    height: 1px;
+                    vertical-stretch: 0;
+                    background: #1B1B1C;
+                }
+
+                // ---- Konten Utama (#262626, terpusat rapi di monitor lebar) ----
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg-sidebar;
+                    clip: true;
+
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        x: 0px;
+                        y: 0px;
+
+                if root.active-tab == 0: AccountsView {
+                    width: 100%;
+                    height: 100%;
+                    compact: root.is-compact;
+                    accounts: root.accounts;
+                    search-query <=> root.search-query;
+                    filter-mode: root.filter-mode;
+                    filter-menu-open <=> root.filter-menu-open;
+                    count-all: root.count-all;
+                    count-ready: root.count-ready;
+                    count-noplan: root.count-noplan;
+                    count-error: root.count-error;
+                    bulk-mode: root.bulk-mode;
+                    selected-count: root.selected-count;
+                    is-refreshing: root.is-refreshing;
+                    refresh-done: root.refresh-done;
+                    refresh-total: root.refresh-total;
+                    is-busy: root.is-busy;
+                    zcode-running: root.zcode-running;
+
+                    search-changed(q) => { root.search-changed(q); }
+                    set-filter(m) => { root.set-filter(m); }
+                    export-filter-accounts(m) => { root.export-filter-accounts(m); }
+                    delete-filter-accounts(m) => { root.delete-filter-accounts(m); }
+                    refresh-balances => { root.refresh-balances(); }
+                    capture-active => { root.capture-active(); }
+                    restart-zcode => { root.restart-zcode(); }
+                    toggle-bulk-mode => { root.toggle-bulk-mode(); }
+                    toggle-select(n) => { root.toggle-select-account(n); }
+                    select-all-visible => { root.select-all-visible(); }
+                    clear-selection => { root.clear-selection(); }
+                    request-bulk-delete => { root.request-bulk-delete(); }
+                    use-account(n) => { root.hot-switch(n); }
+                    open-account-detail(n) => { root.open-account-detail(n); }
+                }
+
+                if root.active-tab == 1: AddAccountView {
+                    width: 100%;
+                    height: 100%;
+                    compact: root.is-compact;
+                    current-ip: root.create-ip;
+                    ip-used: root.create-ip-used;
+                    ip-remaining: root.create-ip-remaining;
+                    ip-checked: root.create-ip-checked;
+                    ip-checking: root.create-ip-checking;
+                    create-running: root.create-running;
+                    is-busy: root.is-busy;
+                    live-logs: root.live-logs;
+                    domain-summary: root.domain-summary;
+                    domain-summary-kind: root.domain-summary-kind;
+                    blocked-domain-count: root.blocked-domain-count;
+
+                    start-create(cnt) => { root.start-create(cnt); }
+                    cancel-create => { root.cancel-create(); }
+                    import-accounts => { root.import-accounts(); }
+                    open-domain-manager => { root.open-domain-manager(); }
+                    clear-logs => { root.clear-logs(); }
+                }
+
+                if root.active-tab == 2: RotationView {
+                    width: 100%;
+                    height: 100%;
+                    compact: root.is-compact;
+                    running: root.rotation-running;
+                    model: root.rotation-model;
+                    threshold: root.rotation-threshold;
+                    check-sec: root.rotation-interval;
+                    started-at: root.rotation-started-at;
+                    active-account: root.rotation-active-account;
+                    active-model-pct: root.rotation-active-pct;
+                    active-model-pct-text: root.rotation-active-pct-text;
+                    model-ok: root.rotation-model-ok;
+                    warning: root.rotation-warning;
+                    logs: root.rotation-logs;
+
+                    start-rotation(m) => { root.start-rotation(m); }
+                    stop-rotation => { root.stop-rotation(); }
+                    set-model(m) => { root.set-rotation-model(m); }
+                    set-threshold(v) => { root.set-rotation-threshold(v); }
+                    set-interval(v) => { root.set-rotation-interval(v); }
+                    reload-logs => { root.reload-rotation-logs(); }
+                }
+
+                if root.active-tab == 3: McpServerView {
+                    width: 100%;
+                    height: 100%;
+                    compact: root.is-compact;
+                    items: root.mcp-items;
+                    total-count: root.mcp-total;
+                    installed-count: root.mcp-installed;
+                    search-query <=> root.catalog-search;
+                    filter-mode: root.catalog-filter;
+                    busy-id: root.catalog-busy-id;
+                    progress: root.catalog-progress;
+                    progress-badge: root.catalog-progress-badge;
+                    progress-pct: root.catalog-progress-pct;
+                    progress-downloading: root.catalog-progress-downloading;
+                    loading: root.catalog-loading;
+                    search-changed(q) => { root.catalog-search-changed(q); }
+                    set-filter(m) => { root.catalog-set-filter(m); }
+                    install(id) => { root.catalog-install(id); }
+                    uninstall(id) => { root.catalog-uninstall(id); }
+                    open-detail(id) => { root.catalog-open-detail(id); }
+                    reload => { root.catalog-reload(); }
+                    open-folder => { root.catalog-open-folder(0); }
+                }
+
+                if root.active-tab == 4: CliView {
+                    width: 100%;
+                    height: 100%;
+                    compact: root.is-compact;
+                    items: root.cli-items;
+                    total-count: root.cli-total;
+                    installed-count: root.cli-installed;
+                    search-query <=> root.catalog-search;
+                    filter-mode: root.catalog-filter;
+                    busy-id: root.catalog-busy-id;
+                    progress: root.catalog-progress;
+                    progress-badge: root.catalog-progress-badge;
+                    progress-pct: root.catalog-progress-pct;
+                    progress-downloading: root.catalog-progress-downloading;
+                    loading: root.catalog-loading;
+                    search-changed(q) => { root.catalog-search-changed(q); }
+                    set-filter(m) => { root.catalog-set-filter(m); }
+                    install(id) => { root.catalog-install(id); }
+                    uninstall(id) => { root.catalog-uninstall(id); }
+                    open-detail(id) => { root.catalog-open-detail(id); }
+                    reload => { root.catalog-reload(); }
+                    open-folder => { root.catalog-open-folder(1); }
+                }
+
+                if root.active-tab == 5: SkillsView {
+                    width: 100%;
+                    height: 100%;
+                    compact: root.is-compact;
+                    items: root.skill-items;
+                    total-count: root.skill-total;
+                    installed-count: root.skill-installed;
+                    search-query <=> root.catalog-search;
+                    filter-mode: root.catalog-filter;
+                    busy-id: root.catalog-busy-id;
+                    progress: root.catalog-progress;
+                    progress-badge: root.catalog-progress-badge;
+                    progress-pct: root.catalog-progress-pct;
+                    progress-downloading: root.catalog-progress-downloading;
+                    loading: root.catalog-loading;
+                    search-changed(q) => { root.catalog-search-changed(q); }
+                    set-filter(m) => { root.catalog-set-filter(m); }
+                    install(id) => { root.catalog-install(id); }
+                    uninstall(id) => { root.catalog-uninstall(id); }
+                    open-detail(id) => { root.catalog-open-detail(id); }
+                    reload => { root.catalog-reload(); }
+                    open-folder => { root.catalog-open-folder(2); }
+                }
+
+                if root.active-tab == 6: SubagentsView {
+                    width: 100%;
+                    height: 100%;
+                    compact: root.is-compact;
+                    builtin-items: root.subagent-builtins;
+                    reload => { root.subagents-reload(); }
+                    open-folder => { root.subagents-open-folder(); }
+                    set-builtin-model(n, m, r) => { root.subagents-set-builtin-model(n, m, r); }
+                    set-agent-count(n, c) => { root.subagents-set-count(n, c); }
+                }
+                    }
+                }
+            }
+        }
+            }
+        }
+    }
+
+    // ---- Penutup Popover Filter Saat Klik di Header / Tab Bar / Gutter Luar ----
+    if root.active-tab == 0 && root.filter-menu-open: PopoverDismissArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: root.titlebar-h + 52px;
+        open <=> root.filter-menu-open;
+    }
+    if root.active-tab == 0 && root.filter-menu-open: PopoverDismissArea {
+        x: 0px;
+        y: root.titlebar-h + 52px;
+        width: 6px;
+        height: Math.max(0px, parent.height - (root.titlebar-h + 52px));
+        open <=> root.filter-menu-open;
+    }
+    if root.active-tab == 0 && root.filter-menu-open: PopoverDismissArea {
+        x: Math.max(0px, parent.width - 6px);
+        y: root.titlebar-h + 52px;
+        width: 6px;
+        height: Math.max(0px, parent.height - (root.titlebar-h + 52px));
+        open <=> root.filter-menu-open;
+    }
+    if root.active-tab == 0 && root.filter-menu-open: PopoverDismissArea {
+        x: 6px;
+        y: Math.max(0px, parent.height - 6px);
+        width: Math.max(0px, parent.width - 12px);
+        height: 6px;
+        open <=> root.filter-menu-open;
+    }
+
+    // =========================================================================
+    // MODAL 1: DETAIL AKUN (Tinggi pas konten, tidak pernah melar)
+    // =========================================================================
+    if root.detail-open: Rectangle {
+        x: 0px;
+        y: root.titlebar-h;
+        width: 100%;
+        height: Math.max(0px, parent.height - root.titlebar-h);
+        background: Theme.bg-scrim;
+
+        TouchArea { clicked => { root.detail-open = false; } }
+
+        Card {
+            width: Math.min(460px, parent.width - 32px);
+            height: detail-col.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            bg: Theme.bg-modal;
+            border-col: Theme.border-strong;
+            radius: Theme.radius-lg;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000099;
+
+            TouchArea {}
+
+            detail-col := VerticalLayout {
+                alignment: start;
+                padding: 20px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 10px;
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            Text {
+                                text: root.detail-account.email;
+                                color: Theme.text-primary;
+                                font-size: 15.5px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if root.detail-account.is-active: VerticalLayout {
+                                alignment: center;
+                                Badge {
+                                    text: "Aktif";
+                                    fg: Theme.emerald;
+                                    bg: Theme.emerald-soft;
+                                    dot: true;
+                                }
+                            }
+                        }
+                        if root.detail-account.reset-time != "": Text {
+                            text: "Reset kuota: " + root.detail-account.reset-time;
+                            color: Theme.text-muted;
+                            font-size: 11.5px;
+                        }
+                    }
+
+                    ActionButton {
+                        icon: "x";
+                        compact: true;
+                        variant: "ghost";
+                        clicked => { root.detail-open = false; }
+                    }
+                }
+
+                // Ringkasan Kuota
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-elevated;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 12px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 5px;
+                                Text { text: "GLM-5.4"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                                QuotaBar {
+                                    percent: root.detail-account.glm54-pct;
+                                    label-text: root.detail-account.glm54-text;
+                                    bar-width: 100px;
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 5px;
+                                Text { text: "GLM-5.3-Flash"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                                QuotaBar {
+                                    percent: root.detail-account.flash-pct;
+                                    label-text: root.detail-account.flash-text;
+                                    bar-width: 100px;
+                                }
+                            }
+                        }
+
+                        if root.detail-account.note != "": Text {
+                            text: root.detail-account.note;
+                            color: Theme.amber;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                    }
+                }
+
+                // Pilihan Pakai Akun
+                VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            text: "Pakai (Tanpa Restart)";
+                            icon: "zap";
+                            variant: "primary";
+                            enabled: !root.is-busy;
+                            clicked => {
+                                root.detail-open = false;
+                                root.hot-switch(root.detail-account.name);
+                            }
+                        }
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            text: "Pakai + Restart";
+                            icon: "power";
+                            variant: "secondary";
+                            enabled: !root.is-busy;
+                            clicked => {
+                                root.detail-open = false;
+                                root.restart-switch(root.detail-account.name);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            text: "Pakai + Kunci GLM-5.4";
+                            compact: true;
+                            variant: "accent-soft";
+                            enabled: !root.is-busy;
+                            clicked => {
+                                root.detail-open = false;
+                                root.hot-switch-with-model(root.detail-account.name, "GLM-5.4");
+                            }
+                        }
+                        ActionButton {
+                            horizontal-stretch: 1;
+                            text: "Pakai + Kunci Flash";
+                            compact: true;
+                            variant: "accent-soft";
+                            enabled: !root.is-busy;
+                            clicked => {
+                                root.detail-open = false;
+                                root.hot-switch-with-model(root.detail-account.name, "GLM-5.3-Flash");
+                            }
+                        }
+                    }
+                }
+
+                // Perawatan Akun
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Perbarui Token";
+                        compact: true;
+                        variant: "secondary";
+                        enabled: !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.refresh-account-session(root.detail-account.name);
+                        }
+                    }
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Klaim Plan";
+                        compact: true;
+                        variant: "secondary";
+                        enabled: !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.claim-account(root.detail-account.name);
+                        }
+                    }
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Aktivasi Ulang";
+                        compact: true;
+                        variant: "secondary";
+                        enabled: !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.activate-account(root.detail-account.name);
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    ActionButton {
+                        text: root.detail-account.is-active ? "Sedang Dipakai" : "Hapus Akun";
+                        icon: "trash";
+                        compact: true;
+                        variant: "danger-soft";
+                        enabled: !root.detail-account.is-active && !root.is-busy;
+                        clicked => {
+                            root.detail-open = false;
+                            root.request-single-delete(root.detail-account.name);
+                        }
+                    }
+                    ActionButton {
+                        text: "Tutup";
+                        compact: true;
+                        variant: "ghost";
+                        clicked => { root.detail-open = false; }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL: DETAIL ITEM KATALOG (MCP / CLI / SKILLS)
+    // =========================================================================
+    if root.catalog-detail-open: Rectangle {
+        x: 0px;
+        y: root.titlebar-h;
+        width: 100%;
+        height: Math.max(0px, parent.height - root.titlebar-h);
+        background: Theme.bg-scrim;
+
+        TouchArea { clicked => { root.catalog-detail-open = false; } }
+
+        Card {
+            width: Math.min(510px, parent.width - 32px);
+            height: cat-detail-col.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            bg: Theme.bg-modal;
+            border-col: Theme.border-strong;
+            radius: Theme.radius-lg;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000099;
+
+            TouchArea {}
+
+            cat-detail-col := VerticalLayout {
+                alignment: start;
+                padding: 20px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        CatalogIcon {
+                            item-id: root.catalog-detail-item.id;
+                            state: root.catalog-detail-item.state;
+                            fallback-icon: root.active-tab == 3 ? "cable" : root.active-tab == 4 ? "cli" : "wand";
+                            box-size: 42px;
+                            box-radius: Theme.radius-md;
+                            icon-size: 29px;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            Text {
+                                text: root.catalog-detail-item.name;
+                                color: #F3F3F5;
+                                font-size: 16px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 0;
+                            }
+                            if root.catalog-detail-item.state != 0: VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Badge {
+                                    text: root.catalog-detail-item.state-text;
+                                    dot: true;
+                                    fg: root.catalog-detail-item.state == 1 ? Theme.emerald : Theme.amber;
+                                    bg: root.catalog-detail-item.state == 1 ? Theme.emerald-soft : Theme.amber-soft;
+                                    border-col: root.catalog-detail-item.state == 1 ? Theme.emerald-border : Theme.amber-border;
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        Text {
+                            text: root.catalog-detail-item.tag;
+                            color: #9A9AA1;
+                            font-size: 12px;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: start;
+                        horizontal-stretch: 0;
+                        ActionButton {
+                            icon: "x";
+                            compact: true;
+                            variant: "ghost";
+                            clicked => { root.catalog-detail-open = false; }
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.catalog-detail-item.desc;
+                    color: #BCBCC2;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-elevated;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: "Sumber GitHub";
+                                color: #8E8E95;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: "https://github.com/" + root.catalog-detail-item.repo;
+                                color: Theme.accent;
+                                font-size: 12.5px;
+                                overflow: elide;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.catalog-open-repo(root.catalog-detail-item.id); }
+                                }
+                            }
+                        }
+
+                        if root.catalog-detail-item.detail != "": VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: "Konfigurasi / Isi";
+                                color: #8E8E95;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: root.catalog-detail-item.detail;
+                                color: #D0D0D6;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.catalog-detail-item.has-update: VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: "Pembaruan Tersedia";
+                                color: #2CE0EB;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: root.catalog-detail-item.update-info != "" ? root.catalog-detail-item.update-info : "Versi terbaru tersedia di upstream";
+                                color: #EDEDED;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.catalog-detail-item.deps != "": VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: "Prasyarat (dipasang otomatis bila belum ada)";
+                                color: #8E8E95;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: root.catalog-detail-item.deps;
+                                color: #D0D0D6;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    ActionButton {
+                        text: "Buka GitHub";
+                        icon: "github";
+                        compact: true;
+                        variant: "secondary";
+                        clicked => { root.catalog-open-repo(root.catalog-detail-item.id); }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    if root.catalog-detail-item.state != 0: ActionButton {
+                        text: "Uninstall";
+                        icon: "trash";
+                        compact: true;
+                        variant: "danger-soft";
+                        enabled: root.catalog-busy-id == "";
+                        clicked => {
+                            root.catalog-detail-open = false;
+                            root.catalog-uninstall(root.catalog-detail-item.id);
+                        }
+                    }
+
+                    if root.catalog-detail-item.state != 1 || root.catalog-detail-item.has-update: ActionButton {
+                        text: root.catalog-detail-item.has-update ? "Update" :
+                              root.catalog-detail-item.state == 2 ? (root.catalog-detail-item.state-text == "Perlu lengkapi" ? "Lengkapi" : "Perbaiki") : "Install";
+                        icon: "download";
+                        compact: true;
+                        variant: "primary";
+                        enabled: root.catalog-busy-id == "";
+                        clicked => {
+                            root.catalog-detail-open = false;
+                            root.catalog-install(root.catalog-detail-item.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 2: KONFIRMASI HAPUS
+    // =========================================================================
+    if root.delete-confirm-open: Rectangle {
+        x: 0px;
+        y: root.titlebar-h;
+        width: 100%;
+        height: Math.max(0px, parent.height - root.titlebar-h);
+        background: Theme.bg-scrim;
+
+        TouchArea { clicked => { root.cancel-delete(); } }
+
+        Card {
+            width: Math.min(400px, parent.width - 32px);
+            height: delete-col.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            bg: Theme.bg-modal;
+            border-col: Theme.rose-border;
+            radius: Theme.radius-lg;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000099;
+
+            TouchArea {}
+
+            delete-col := VerticalLayout {
+                alignment: start;
+                padding: 20px;
+                spacing: 14px;
+
+                Text {
+                    text: root.delete-confirm-title;
+                    color: Theme.text-primary;
+                    font-size: 15.5px;
+                    font-weight: 700;
+                }
+
+                Text {
+                    text: root.delete-confirm-body;
+                    color: Theme.text-secondary;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    ActionButton {
+                        text: "Batal";
+                        variant: "secondary";
+                        clicked => { root.cancel-delete(); }
+                    }
+                    ActionButton {
+                        text: "Hapus";
+                        icon: "trash";
+                        variant: "danger";
+                        clicked => { root.confirm-delete(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 3: PROMPT INTERAKTIF (Ganti IP / Peringatan / Konfirmasi)
+    // =========================================================================
+    if root.prompt-open: Rectangle {
+        x: 0px;
+        y: root.titlebar-h;
+        width: 100%;
+        height: Math.max(0px, parent.height - root.titlebar-h);
+        background: Theme.bg-scrim;
+
+        TouchArea { clicked => { FocusBridge.clear-seq += 1; } }
+
+        Card {
+            width: Math.min(440px, parent.width - 32px);
+            height: prompt-col.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            bg: Theme.bg-modal;
+            border-col: root.prompt-is-alert ? Theme.amber-border : Theme.accent-border;
+            radius: Theme.radius-lg;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000099;
+
+            TouchArea { clicked => { FocusBridge.clear-seq += 1; } }
+
+            prompt-col := VerticalLayout {
+                alignment: start;
+                padding: 20px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+
+                    if root.prompt-is-alert: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 8px;
+                            background: Theme.amber-soft;
+                            border-width: 1px;
+                            border-color: Theme.amber-border;
+
+                            Icon {
+                                name: "alert";
+                                size: 15px;
+                                color: Theme.amber;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: root.prompt-title;
+                        color: Theme.text-primary;
+                        font-size: 15px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                }
+
+                Text {
+                    text: root.prompt-message;
+                    color: Theme.text-secondary;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+
+                if root.prompt-show-input: TextField {
+                    placeholder: "Ketik jawaban...";
+                    text <=> root.prompt-input;
+                    accepted(v) => { root.prompt-respond(true, v); }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    ActionButton {
+                        text: root.prompt-cancel-label;
+                        variant: "secondary";
+                        clicked => { root.prompt-respond(false, ""); }
+                    }
+                    ActionButton {
+                        text: root.prompt-ok-label;
+                        icon: root.prompt-is-alert ? "refresh" : "";
+                        variant: "primary";
+                        clicked => { root.prompt-respond(true, root.prompt-input); }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 4: KELOLA DOMAIN SENDIRI, INBOX IMAP & JEDA BLOKIR 1 MINGGU
+    // =========================================================================
+    if root.domain-modal-open: Rectangle {
+        x: 0px;
+        y: root.titlebar-h;
+        width: 100%;
+        height: Math.max(0px, parent.height - root.titlebar-h);
+        background: Theme.bg-scrim;
+
+        TouchArea {
+            clicked => {
+                FocusBridge.clear-seq += 1;
+                root.domain-modal-open = false;
+            }
+        }
+
+        Card {
+            width: Math.min(590px, parent.width - 24px);
+            height: Math.min(452px, parent.height - 18px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            bg: Theme.bg-modal;
+            border-col: Theme.border-strong;
+            radius: Theme.radius-lg;
+            clip: true;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000099;
+
+            TouchArea { clicked => { FocusBridge.clear-seq += 1; } }
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                // Header Modal
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 9px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 28px;
+                                height: 28px;
+                                border-radius: 7px;
+                                background: Theme.accent-soft;
+                                border-width: 1px;
+                                border-color: Theme.accent-border;
+                                Icon {
+                                    name: "globe";
+                                    size: 15px;
+                                    color: Theme.accent;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 1px;
+                            alignment: center;
+                            Text {
+                                text: "Kelola Domain Email";
+                                color: Theme.text-primary;
+                                font-size: 15px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "Multi-domain sendiri + jeda otomatis 1 minggu bila diblokir z.ai";
+                                color: Theme.text-muted;
+                                font-size: 11.5px;
+                            }
+                        }
+                    }
+
+                    ActionButton {
+                        icon: "x";
+                        compact: true;
+                        variant: "ghost";
+                        clicked => { root.domain-modal-open = false; }
+                    }
+                }
+
+                // 3 Sub-Tab Pill: Domain Sendiri | Inbox IMAP | Jeda 1 Minggu
+                HorizontalLayout {
+                    spacing: 6px;
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Domain Sendiri (" + root.custom-domains.length + ")";
+                        compact: true;
+                        variant: root.domain-modal-tab == 0 ? "accent-soft" : "secondary";
+                        clicked => { root.domain-modal-tab = 0; }
+                    }
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: root.imap-configured ? "Inbox IMAP (Siap)" : "Inbox IMAP";
+                        compact: true;
+                        variant: root.domain-modal-tab == 1 ? "accent-soft" : "secondary";
+                        clicked => { root.domain-modal-tab = 1; }
+                    }
+                    ActionButton {
+                        horizontal-stretch: 1;
+                        text: "Jeda 1 Minggu (" + root.blocked-domains.length + ")";
+                        compact: true;
+                        variant: root.domain-modal-tab == 2 ? "accent-soft" : "secondary";
+                        clicked => {
+                            root.domain-modal-tab = 2;
+                            root.domain-refresh();
+                        }
+                    }
+                }
+
+                // ==================== TAB 0: DOMAIN SENDIRI ====================
+                if root.domain-modal-tab == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+
+                    // Mode Pemilihan Domain
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text {
+                            text: "Mode Pemilihan Domain";
+                            color: Theme.text-secondary;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                text: "Sendiri Dulu";
+                                compact: true;
+                                variant: root.domain-mode == 0 ? "primary" : "secondary";
+                                clicked => { root.domain-set-mode(0); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                text: "Hanya Sendiri";
+                                compact: true;
+                                variant: root.domain-mode == 1 ? "primary" : "secondary";
+                                clicked => { root.domain-set-mode(1); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                text: "Gabung Acak";
+                                compact: true;
+                                variant: root.domain-mode == 2 ? "primary" : "secondary";
+                                clicked => { root.domain-set-mode(2); }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                text: "tmailgo Saja";
+                                compact: true;
+                                variant: root.domain-mode == 3 ? "primary" : "secondary";
+                                clicked => { root.domain-set-mode(3); }
+                            }
+                        }
+                    }
+
+                    // Input Tambah Multi-Domain
+                    HorizontalLayout {
+                        spacing: 6px;
+                        TextField {
+                            horizontal-stretch: 1;
+                            placeholder: "Tambah domain (pisah koma/spasi, mis. alamsari.my.id, lapakumah.com)";
+                            text <=> root.domain-input;
+                            clearable: true;
+                            accepted(v) => {
+                                root.domain-add(v);
+                            }
+                        }
+                        ActionButton {
+                            text: "Tambah";
+                            icon: "plus";
+                            variant: "primary";
+                            clicked => {
+                                root.domain-add(root.domain-input);
+                            }
+                        }
+                        ActionButton {
+                            text: root.domain-mx-checking ? "Cek..." : "Cek MX";
+                            icon: "refresh";
+                            variant: "secondary";
+                            enabled: !root.domain-mx-checking && root.custom-domains.length > 0;
+                            clicked => { root.domain-check-mx(); }
+                        }
+                    }
+
+                    // Peringatan ringan bila domain sendiri ada tetapi IMAP belum diatur
+                    if root.custom-domains.length > 0 && !root.imap-configured && root.domain-mode != 3: Rectangle {
+                        height: 32px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.amber-soft;
+                        border-width: 1px;
+                        border-color: Theme.amber-border;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            alignment: space-between;
+
+                            Text {
+                                text: "Inbox IMAP belum diatur — isi di tab Inbox IMAP agar verifikasi terbaca otomatis.";
+                                color: Theme.amber;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                ActionButton {
+                                    text: "Atur IMAP";
+                                    compact: true;
+                                    variant: "ghost";
+                                    clicked => { root.domain-modal-tab = 1; }
+                                }
+                            }
+                        }
+                    }
+
+                    // Daftar Domain Sendiri
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg-input;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        if root.custom-domains.length == 0: VerticalLayout {
+                            alignment: center;
+                            padding: 18px;
+                            spacing: 6px;
+                            Text {
+                                text: "Belum ada domain sendiri ditambahkan.";
+                                color: Theme.text-secondary;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "Ketik satu atau beberapa domain di atas (pisah dengan koma/spasi), lalu hubungkan Inbox IMAP catch-all (mis. Gmail App Password).";
+                                color: Theme.text-muted;
+                                font-size: 11.5px;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.custom-domains.length > 0: ListView {
+                            for item in root.custom-domains: Rectangle {
+                                height: 42px;
+                                background: transparent;
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    alignment: space-between;
+
+                                    HorizontalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 8px;
+                                        alignment: start;
+
+                                        Text {
+                                            text: item.domain;
+                                            color: item.blocked ? Theme.text-muted : Theme.text-primary;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+
+                                        if item.blocked: VerticalLayout {
+                                            alignment: center;
+                                            Badge {
+                                                text: item.blocked-text;
+                                                dot: true;
+                                                fg: Theme.rose;
+                                                bg: Theme.rose-soft;
+                                            }
+                                        }
+
+                                        if !item.blocked && item.mx-state == 1: VerticalLayout {
+                                            alignment: center;
+                                            Badge {
+                                                text: item.mx-text;
+                                                dot: true;
+                                                fg: Theme.emerald;
+                                                bg: Theme.emerald-soft;
+                                            }
+                                        }
+
+                                        if !item.blocked && item.mx-state == 2: VerticalLayout {
+                                            alignment: center;
+                                            Badge {
+                                                text: item.mx-text;
+                                                fg: Theme.amber;
+                                                bg: Theme.amber-soft;
+                                            }
+                                        }
+
+                                        if !item.blocked && item.mx-state == 0: VerticalLayout {
+                                            alignment: center;
+                                            Badge {
+                                                text: "Aktif";
+                                                dot: true;
+                                                fg: Theme.accent;
+                                                bg: Theme.accent-soft;
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ActionButton {
+                                            icon: "trash";
+                                            compact: true;
+                                            variant: "ghost-danger";
+                                            clicked => { root.domain-remove(item.domain); }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    height: 1px;
+                                    width: 100%;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== TAB 1: INBOX IMAP ====================
+                if root.domain-modal-tab == 1: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+
+                    // Preset Cepat
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        Text {
+                            text: "Preset:";
+                            color: Theme.text-secondary;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        ActionButton {
+                            text: "Gmail (993)";
+                            compact: true;
+                            variant: root.imap-host == "imap.gmail.com" ? "accent-soft" : "secondary";
+                            clicked => {
+                                root.imap-host = "imap.gmail.com";
+                                root.imap-port = "993";
+                            }
+                        }
+                        ActionButton {
+                            text: "Zoho (993)";
+                            compact: true;
+                            variant: root.imap-host == "imap.zoho.com" ? "accent-soft" : "secondary";
+                            clicked => {
+                                root.imap-host = "imap.zoho.com";
+                                root.imap-port = "993";
+                            }
+                        }
+                        ActionButton {
+                            text: "Outlook (993)";
+                            compact: true;
+                            variant: root.imap-host == "outlook.office365.com" ? "accent-soft" : "secondary";
+                            clicked => {
+                                root.imap-host = "outlook.office365.com";
+                                root.imap-port = "993";
+                            }
+                        }
+                    }
+
+                    // Host + Port
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 3;
+                            spacing: 4px;
+                            Text { text: "IMAP Host"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                            TextField {
+                                placeholder: "imap.gmail.com";
+                                text <=> root.imap-host;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Port TLS"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                            TextField {
+                                placeholder: "993";
+                                text <=> root.imap-port;
+                            }
+                        }
+                    }
+
+                    // Email Inbox + App Password
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Email Inbox Catch-All"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                            TextField {
+                                placeholder: "namaanda@gmail.com";
+                                text <=> root.imap-user;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "App Password / Password IMAP"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                            TextField {
+                                placeholder: "16 huruf App Password Gmail";
+                                secret: true;
+                                text <=> root.imap-password;
+                            }
+                        }
+                    }
+
+                    // Tombol Tes + Simpan + Status
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton {
+                            text: root.imap-testing ? "Menguji..." : "Tes Koneksi IMAP";
+                            icon: "refresh";
+                            compact: true;
+                            variant: "secondary";
+                            enabled: !root.imap-testing;
+                            clicked => {
+                                root.domain-test-imap(root.imap-host, root.imap-port, root.imap-user, root.imap-password);
+                            }
+                        }
+                        ActionButton {
+                            text: "Simpan IMAP";
+                            icon: "check";
+                            compact: true;
+                            variant: "primary";
+                            enabled: !root.imap-testing;
+                            clicked => {
+                                root.domain-save-imap(root.imap-host, root.imap-port, root.imap-user, root.imap-password);
+                            }
+                        }
+                        if root.imap-status-text != "": Text {
+                            horizontal-stretch: 1;
+                            text: root.imap-status-text;
+                            color: root.imap-status-kind == 1 ? Theme.emerald :
+                                root.imap-status-kind == 2 ? Theme.amber :
+                                root.imap-status-kind == 3 ? Theme.rose : Theme.text-secondary;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Panduan Ringkas Rumahweb DNS -> Gmail
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        VerticalLayout {
+                            padding: 11px;
+                            spacing: 4px;
+                            Text {
+                                text: "Panduan Cepat Domain Rumahweb (Gratis tanpa Hosting):";
+                                color: Theme.accent;
+                                font-size: 11.5px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "1. Di DNS Management Rumahweb tiap domain, tambahkan MX: mx1.forwardemail.net (10), mx2.forwardemail.net (20), dan TXT: forward-email=emailanda@gmail.com (atau pakai Cloudflare Email Routing → Catch-All ke Gmail).";
+                                color: #C4C4CA;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "2. Aktifkan 2FA di akun Google → buat App Password 16 huruf → masukkan di atas lalu klik Tes Koneksi IMAP.";
+                                color: #C4C4CA;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                // ==================== TAB 2: JEDA 1 MINGGU ====================
+                if root.domain-modal-tab == 2: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+
+                    Text {
+                        text: "Domain yang ditolak z.ai (EMAIL_DOMAIN_BLOCKED) otomatis tidak dipakai selama 1 minggu penuh. Setelah 7 hari domain otomatis aktif kembali; bila masih ditolak, dijeda 1 minggu lagi.";
+                        color: Theme.text-secondary;
+                        font-size: 11.5px;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg-input;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        if root.blocked-domains.length == 0: VerticalLayout {
+                            alignment: center;
+                            padding: 18px;
+                            Text {
+                                text: "Tidak ada domain dalam masa jeda blokir saat ini.";
+                                color: Theme.emerald;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                        }
+
+                        if root.blocked-domains.length > 0: ListView {
+                            for b in root.blocked-domains: Rectangle {
+                                height: 42px;
+                                background: transparent;
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 8px;
+                                    alignment: space-between;
+
+                                    HorizontalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 8px;
+                                        alignment: start;
+
+                                        Text {
+                                            text: b.domain;
+                                            color: Theme.text-primary;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Badge {
+                                                text: b.is-custom ? "Domain Sendiri" : "tmailgo";
+                                                fg: b.is-custom ? Theme.accent : Theme.text-secondary;
+                                                bg: b.is-custom ? Theme.accent-soft : Theme.bg-elevated;
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: end;
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Badge {
+                                                text: "Sisa " + b.remaining-text;
+                                                dot: true;
+                                                fg: Theme.amber;
+                                                bg: Theme.amber-soft;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Aktif: " + b.unlock-at;
+                                            color: Theme.text-muted;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    height: 1px;
+                                    width: 100%;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // TOAST NOTIFIKASI RINGKAS (Floating Pill, tinggi otomatis pas konten)
+    // =========================================================================
+    if root.toast-visible: Rectangle {
+        width: Math.min(340px, root.width - 32px);
+        height: Math.max(42px, toast-row.preferred-height);
+        x: parent.width - self.width - 16px;
+        y: parent.height - self.height - 16px;
+        border-radius: Theme.radius-md;
+        background: #2E2E30;
+        border-width: 1px;
+        border-color: root.toast-kind == 1 ? Theme.emerald-border :
+            root.toast-kind == 2 ? Theme.amber-border :
+            root.toast-kind == 3 ? Theme.rose-border : Theme.accent-border;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000080;
+
+        toast-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 9px;
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: root.toast-kind == 1 ? Theme.emerald :
+                        root.toast-kind == 2 ? Theme.amber :
+                        root.toast-kind == 3 ? Theme.rose : Theme.accent;
+                }
+            }
+
+            Text {
+                text: root.toast-text;
+                color: Theme.text-primary;
+                font-size: 12px;
+                font-weight: 500;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                ActionButton {
+                    icon: "x";
+                    compact: true;
+                    variant: "ghost";
+                    clicked => { root.dismiss-toast(); }
+                }
+            }
+        }
+    }
+
+    // ---- Pegangan Resize Tepi & Sudut (saat tidak maximized) ----
+    if !root.is-maximized: ResizeHandle {
+        dir: "n";
+        x: 8px; y: 0px;
+        width: Math.max(0px, parent.width - 142px); height: 4px;
+        mouse-cursor: MouseCursor.ns-resize;
+        start-resize(d) => { root.resize-window(d); }
+    }
+    if !root.is-maximized: ResizeHandle {
+        dir: "s";
+        x: 8px; y: Math.max(0px, parent.height - 5px);
+        width: Math.max(0px, parent.width - 16px); height: 5px;
+        mouse-cursor: MouseCursor.ns-resize;
+        start-resize(d) => { root.resize-window(d); }
+    }
+    if !root.is-maximized: ResizeHandle {
+        dir: "w";
+        x: 0px; y: 8px;
+        width: 5px; height: Math.max(0px, parent.height - 16px);
+        mouse-cursor: MouseCursor.ew-resize;
+        start-resize(d) => { root.resize-window(d); }
+    }
+    if !root.is-maximized: ResizeHandle {
+        dir: "e";
+        x: Math.max(0px, parent.width - 5px); y: root.titlebar-h;
+        width: 5px; height: Math.max(0px, parent.height - root.titlebar-h - 8px);
+        mouse-cursor: MouseCursor.ew-resize;
+        start-resize(d) => { root.resize-window(d); }
+    }
+    if !root.is-maximized: ResizeHandle {
+        dir: "nw";
+        x: 0px; y: 0px; width: 8px; height: 8px;
+        mouse-cursor: MouseCursor.nwse-resize;
+        start-resize(d) => { root.resize-window(d); }
+    }
+    if !root.is-maximized: ResizeHandle {
+        dir: "sw";
+        x: 0px; y: Math.max(0px, parent.height - 8px); width: 8px; height: 8px;
+        mouse-cursor: MouseCursor.nesw-resize;
+        start-resize(d) => { root.resize-window(d); }
+    }
+    if !root.is-maximized: ResizeHandle {
+        dir: "se";
+        x: Math.max(0px, parent.width - 8px); y: Math.max(0px, parent.height - 8px); width: 8px; height: 8px;
+        mouse-cursor: MouseCursor.nwse-resize;
+        start-resize(d) => { root.resize-window(d); }
+    }
+}

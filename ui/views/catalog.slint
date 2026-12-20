@@ -1,0 +1,745 @@
+// ui/views/catalog.slint — Katalog bersih gaya Studio (Toolbar tunggal + Baris 2-tingkat + Detail Modal)
+
+import { ListView } from "std-widgets.slint";
+import { Theme, FocusBridge, CatalogItem } from "../theme.slint";
+import { Card, Icon, ActionButton, TextField, SegmentOption } from "../components.slint";
+
+// Logo merek resmi per proyek (dibagi antara baris katalog dan modal detail)
+export component CatalogIcon inherits Rectangle {
+    in property <string> item-id;
+    in property <string> fallback-icon: "cable";
+    in property <int> state: 0;
+    in property <length> box-size: 38px;
+    in property <length> box-radius: Theme.radius-md;
+    in property <length> icon-size: 26px;
+
+    property <bool> is-rea: item-id == "mcp-rea";
+    property <bool> is-chrome: item-id == "mcp-chrome-devtools";
+    property <bool> is-camofox: item-id == "mcp-camofox";
+    property <bool> is-rust: item-id == "mcp-rust-analyzer";
+    property <bool> is-flutter: item-id == "mcp-dart";
+    property <bool> is-rae: item-id == "cli-reverse-api";
+    property <bool> is-mitm: item-id == "cli-mitmproxy";
+    property <bool> is-frida: item-id == "cli-frida";
+    property <bool> is-apktool: item-id == "cli-apktool";
+    property <bool> is-ghidra: item-id == "cli-ghidra";
+    property <bool> is-cli-anything: item-id == "cli-anything-hub";
+    property <bool> is-antislop: item-id == "skill-antislop";
+    property <bool> is-artcraft: item-id == "skill-artcraft";
+    property <bool> has-brand: is-rea || is-chrome || is-camofox || is-rust || is-flutter
+        || is-rae || is-mitm || is-frida || is-apktool || is-ghidra
+        || is-cli-anything || is-antislop || is-artcraft;
+
+    width: box-size;
+    height: box-size;
+    border-radius: box-radius;
+    background: Theme.bg-elevated;
+    border-width: 1px;
+    border-color: state == 2 ? Theme.amber-border : Theme.border-default;
+
+    if is-rea: Image {
+        source: @image-url("../assets/rea.svg");
+        width: icon-size + 2px;
+        height: icon-size + 2px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-chrome: Image {
+        source: @image-url("../assets/chrome.svg");
+        width: icon-size;
+        height: icon-size;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-camofox: Image {
+        source: @image-url("../assets/camofox.png");
+        width: icon-size + 1px;
+        height: icon-size + 1px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-rust: Image {
+        source: @image-url("../assets/rust.svg");
+        width: icon-size;
+        height: icon-size;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-flutter: Image {
+        source: @image-url("../assets/flutter.svg");
+        width: icon-size - 1px;
+        height: icon-size - 1px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-rae: Image {
+        source: @image-url("../assets/reverse-api.svg");
+        width: icon-size + 1px;
+        height: icon-size + 1px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-mitm: Image {
+        source: @image-url("../assets/mitmproxy.png");
+        width: icon-size + 1px;
+        height: icon-size + 1px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-frida: Image {
+        source: @image-url("../assets/frida.svg");
+        width: icon-size - 1px;
+        height: icon-size - 1px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-apktool: Image {
+        source: @image-url("../assets/apktool.svg");
+        width: icon-size + 2px;
+        height: icon-size + 2px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-ghidra: Image {
+        source: @image-url("../assets/ghidra.png");
+        width: icon-size + 2px;
+        height: icon-size + 2px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-cli-anything: Image {
+        source: @image-url("../assets/cli-anything.png");
+        width: icon-size + 2px;
+        height: icon-size + 2px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-antislop: Image {
+        source: @image-url("../assets/antislop.svg");
+        width: icon-size + 2px;
+        height: icon-size + 2px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-artcraft: Image {
+        source: @image-url("../assets/artcraft.svg");
+        width: icon-size;
+        height: icon-size;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if !has-brand: Icon {
+        name: state == 2 ? "alert" : fallback-icon;
+        size: 18px;
+        color: state == 1 ? Theme.emerald :
+            state == 2 ? Theme.amber : Theme.text-secondary;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+/// Indikator unduh & instalasi beranimasi langsung di tombol aksi baris katalog.
+component InstallProgressPill inherits Rectangle {
+    in property <string> label: "Memproses…";
+    /// 0..=100 bila persentase diketahui, < 0 bila indeterminate (animasi meluncur kontinu)
+    in property <int> percent: -1;
+    /// True saat sedang mengunduh (animasi panah unduh), false saat pasang/ekstrak/hapus (animasi gelombang titik)
+    in property <bool> downloading: true;
+
+    property <bool> removing: root.label == "Menghapus…";
+    property <color> tone-bg: root.removing ? #EF535018 : #00C1CD18;
+    property <color> tone-border: root.removing ? #EF535080 : #00C1CD80;
+    property <color> tone-fill: root.removing ? #EF53502E : #00C1CD2E;
+    property <color> tone-shimmer: root.removing ? #EF535032 : #00C1CD30;
+    property <color> tone-rail-bg: root.removing ? #EF535022 : #00C1CD22;
+    property <color> tone-accent: root.removing ? #FF7B78 : #2CE0EB;
+    property <color> tone-text: root.removing ? #FF928F : #46EAF3;
+
+    property <float> phase: Math.mod(animation-tick() / 1ms, 1150) / 1150.0;
+    property <float> wave: 0.5 - 0.5 * Math.cos(root.phase * 360deg);
+    property <float> ratio: root.percent >= 0 ? Math.max(0.0, Math.min(1.0, root.percent / 100.0)) : 0.0;
+    animate ratio { duration: 180ms; easing: ease-out; }
+
+    height: 30px;
+    min-width: 112px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-xs;
+    background: root.tone-bg;
+    border-width: 1px;
+    border-color: root.tone-border;
+    clip: true;
+
+    // Latar isi progres (saat persentase diketahui)
+    if root.percent >= 0: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width * root.ratio;
+        height: parent.height;
+        background: root.tone-fill;
+    }
+
+    // Kilau meluncur halus (saat persentase belum diketahui)
+    if root.percent < 0: Rectangle {
+        x: -parent.width * 0.45 + (parent.width * 1.45) * root.phase;
+        y: 0px;
+        width: parent.width * 0.45;
+        height: parent.height;
+        background: @linear-gradient(90deg, transparent 0%, root.tone-shimmer 50%, transparent 100%);
+    }
+
+    // Rel progres tipis di tepi bawah pill
+    Rectangle {
+        x: 0px;
+        y: parent.height - 2.5px;
+        width: parent.width;
+        height: 2.5px;
+        background: root.tone-rail-bg;
+
+        if root.percent >= 0: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width * root.ratio;
+            height: 2.5px;
+            border-radius: 1.25px;
+            background: root.tone-accent;
+        }
+
+        if root.percent < 0: Rectangle {
+            x: -parent.width * 0.38 + (parent.width * 1.38) * root.phase;
+            y: 0px;
+            width: parent.width * 0.38;
+            height: 2.5px;
+            border-radius: 1.25px;
+            background: root.tone-accent;
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 11px;
+        spacing: 7px;
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+
+            // Animasi unduh: panah turun meluncur berulang di atas baki tetap
+            if root.downloading: Rectangle {
+                width: 15px;
+                height: 15px;
+                clip: true;
+
+                Path {
+                    width: 15px;
+                    height: 15px;
+                    x: 0px;
+                    y: -2.0px + 4.0px * root.wave;
+                    viewbox-x: 0;
+                    viewbox-y: 0;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: root.tone-accent;
+                    stroke-width: 2px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    fill: transparent;
+                    commands: "M 12 3.5 L 12 14.5 M 7.5 10 L 12 14.5 L 16.5 10";
+                }
+
+                Path {
+                    width: 15px;
+                    height: 15px;
+                    viewbox-x: 0;
+                    viewbox-y: 0;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: root.tone-accent;
+                    stroke-width: 2px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    fill: transparent;
+                    commands: "M 4 16 L 4 19 C 4 19.8 4.7 20.5 5.5 20.5 L 18.5 20.5 C 19.3 20.5 20 19.8 20 19 L 20 16";
+                }
+            }
+
+            // Animasi proses (ekstrak/pasang/kompilasi/hapus): 3 titik bergelombang halus
+            if !root.downloading: Rectangle {
+                width: 16px;
+                height: 15px;
+
+                Rectangle {
+                    x: 0px;
+                    y: 5.6px - 2.6px * Math.sin(root.phase * 360deg);
+                    width: 3.8px;
+                    height: 3.8px;
+                    border-radius: 1.9px;
+                    background: root.tone-accent;
+                    opacity: 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(root.phase * 360deg));
+                }
+                Rectangle {
+                    x: 6px;
+                    y: 5.6px - 2.6px * Math.sin(root.phase * 360deg - 90deg);
+                    width: 3.8px;
+                    height: 3.8px;
+                    border-radius: 1.9px;
+                    background: root.tone-accent;
+                    opacity: 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(root.phase * 360deg - 90deg));
+                }
+                Rectangle {
+                    x: 12px;
+                    y: 5.6px - 2.6px * Math.sin(root.phase * 360deg - 180deg);
+                    width: 3.8px;
+                    height: 3.8px;
+                    border-radius: 1.9px;
+                    background: root.tone-accent;
+                    opacity: 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(root.phase * 360deg - 180deg));
+                }
+            }
+        }
+
+        Text {
+            text: root.label == "" ? "Memproses…" : root.label;
+            color: root.tone-text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component CatalogRow inherits Rectangle {
+    in property <CatalogItem> item;
+    in property <string> fallback-icon;
+    in property <bool> compact: false;
+    in property <bool> is-running: false;
+    in property <bool> any-busy: false;
+    in property <string> progress-text: "";
+    in property <string> progress-badge: "Memproses…";
+    in property <int> progress-pct: -1;
+    in property <bool> progress-downloading: true;
+    in property <bool> show-divider: true;
+    callback install();
+    callback uninstall();
+    callback open-detail();
+
+    property <bool> is-removing: root.is-running && root.progress-badge == "Menghapus…";
+
+    height: 65px;
+    background: root.is-running ? (root.is-removing ? #EF535010 : #00C1CD10) : (row-ta.has-hover ? Theme.bg-hover : transparent);
+    animate background { duration: 90ms; }
+
+    row-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.open-detail();
+        }
+    }
+
+    if root.show-divider: Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+
+    HorizontalLayout {
+        padding-left: root.compact ? 12px : 16px;
+        padding-right: root.compact ? 12px : 16px;
+        spacing: 14px;
+
+        // Logo / Ikon resmi (tetap tampil walau sudah terpasang)
+        VerticalLayout {
+            alignment: center;
+            CatalogIcon {
+                item-id: root.item.id;
+                fallback-icon: root.fallback-icon;
+                state: root.item.state;
+            }
+        }
+
+        // 2 baris seimbang: Nama + tag/status di atas, deskripsi bersih & terbaca jelas di bawah
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                height: 22px;
+
+                Text {
+                    text: root.item.name;
+                    color: #F3F3F5;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 0;
+                }
+
+                // Tag ringkas gaya ZCode ("All tools" / "7 skill")
+                if root.item.tag != "" && !root.compact: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 19px;
+                        border-radius: 4px;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 7px;
+                            Text {
+                                text: root.item.tag;
+                                color: #B4B4BA;
+                                font-size: 11px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                // Penanda status hanya tampil bila terpasang atau bermasalah
+                if root.item.state == 1 && !root.item.has-update: HorizontalLayout {
+                    spacing: 5px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.emerald;
+                        }
+                    }
+                    Text {
+                        text: "Terpasang";
+                        color: Theme.emerald;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.item.state == 1 && root.item.has-update: HorizontalLayout {
+                    spacing: 5px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.accent;
+                        }
+                    }
+                    Text {
+                        text: root.item.update-info != "" ? ("Update · " + root.item.update-info) : "Update tersedia";
+                        color: #2CE0EB;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.item.state == 2: HorizontalLayout {
+                    spacing: 5px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.amber;
+                        }
+                    }
+                    Text {
+                        text: root.item.state-text;
+                        color: Theme.amber;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            Text {
+                text: root.is-running && root.progress-text != "" ? root.progress-text : root.item.desc;
+                color: root.is-running ? (root.is-removing ? #FF9895 : #6EE7EF) : #B6B6BC;
+                font-size: 12.5px;
+                overflow: elide;
+            }
+        }
+
+        // Kontrol aksi tenang & sejajar
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+
+                if root.is-running: InstallProgressPill {
+                    label: root.progress-badge;
+                    percent: root.progress-pct;
+                    downloading: root.progress-downloading;
+                }
+
+                if !root.is-running && root.item.state == 0: ActionButton {
+                    text: "Install";
+                    icon: "download";
+                    variant: "accent-soft";
+                    compact: true;
+                    min-width: 96px;
+                    enabled: !root.any-busy;
+                    clicked => { root.install(); }
+                }
+
+                if !root.is-running && root.item.state == 1 && root.item.has-update: ActionButton {
+                    text: "Update";
+                    icon: "download";
+                    variant: "primary";
+                    compact: true;
+                    min-width: 96px;
+                    enabled: !root.any-busy;
+                    clicked => { root.install(); }
+                }
+
+                if !root.is-running && root.item.state == 1 && !root.item.has-update: ActionButton {
+                    text: "Uninstall";
+                    icon: "trash";
+                    variant: "danger-soft";
+                    compact: true;
+                    min-width: 96px;
+                    enabled: !root.any-busy;
+                    clicked => { root.uninstall(); }
+                }
+
+                if !root.is-running && root.item.state == 2: ActionButton {
+                    text: root.item.state-text == "Perlu lengkapi" ? "Lengkapi" : "Perbaiki";
+                    icon: "download";
+                    variant: "accent-soft";
+                    compact: true;
+                    min-width: 92px;
+                    enabled: !root.any-busy;
+                    clicked => { root.install(); }
+                }
+
+                if !root.is-running && root.item.state == 2: ActionButton {
+                    text: "Uninstall";
+                    icon: "trash";
+                    variant: "danger-soft";
+                    compact: true;
+                    min-width: 96px;
+                    enabled: !root.any-busy;
+                    clicked => { root.uninstall(); }
+                }
+            }
+        }
+    }
+}
+
+export component CatalogView inherits VerticalLayout {
+    in property <bool> compact: false;
+    in property <string> icon;
+    in property <string> col-title: "ITEM";
+    in property <string> search-placeholder: "Cari...";
+    in property <string> folder-label: "Folder";
+    in property <[CatalogItem]> items;
+    in property <int> total-count: 0;
+    in property <int> installed-count: 0;
+    in-out property <string> search-query: "";
+    in property <int> filter-mode: 0;
+    in property <string> busy-id: "";
+    in property <string> progress: "";
+    in property <string> progress-badge: "";
+    in property <int> progress-pct: -1;
+    in property <bool> progress-downloading: true;
+    in property <bool> loading: false;
+
+    callback search-changed(string);
+    callback set-filter(int);
+    callback install(string);
+    callback uninstall(string);
+    callback open-detail(string);
+    callback reload();
+    callback open-folder();
+
+    padding: 6px;
+    spacing: 6px;
+
+    // ---- Toolbar tunggal 36px (pola sama dengan Daftar Akun) ----
+    HorizontalLayout {
+        vertical-stretch: 0;
+        spacing: 6px;
+
+        TextField {
+            horizontal-stretch: 1;
+            min-width: root.compact ? 110px : 160px;
+            icon: "search";
+            clearable: true;
+            placeholder: root.search-placeholder;
+            text <=> root.search-query;
+            edited(v) => { root.search-changed(v); }
+        }
+
+        // Segmen filter: Semua / Terpasang
+        Rectangle {
+            height: 36px;
+            horizontal-stretch: 0;
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-input;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding: 3px;
+                spacing: 3px;
+
+                SegmentOption {
+                    label: root.compact ? ("Semua (" + root.total-count + ")") : ("Semua · " + root.total-count);
+                    active: root.filter-mode == 0;
+                    clicked => { root.set-filter(0); }
+                }
+                SegmentOption {
+                    label: root.compact ? ("Terpasang (" + root.installed-count + ")") : ("Terpasang · " + root.installed-count);
+                    active: root.filter-mode == 1;
+                    clicked => { root.set-filter(1); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 5px;
+
+            ActionButton {
+                height: 36px;
+                text: root.compact ? "" : root.folder-label;
+                icon: "folder";
+                compact: root.compact;
+                variant: "secondary";
+                clicked => { root.open-folder(); }
+            }
+
+            ActionButton {
+                height: 36px;
+                text: root.compact ? "" : (root.loading ? "Memuat…" : "Segarkan");
+                icon: "refresh";
+                compact: root.compact;
+                variant: "secondary";
+                enabled: !root.loading;
+                clicked => { root.reload(); }
+            }
+        }
+    }
+
+    // ---- Tabel Katalog Bersih ----
+    Card {
+        vertical-stretch: 1;
+        clip: true;
+
+        VerticalLayout {
+            Rectangle {
+                height: 34px;
+                background: Theme.bg-elevated;
+
+                HorizontalLayout {
+                    padding-left: root.compact ? 12px : 16px;
+                    padding-right: root.compact ? 12px : 16px;
+                    spacing: 14px;
+
+                    Text {
+                        text: root.col-title;
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "AKSI";
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        width: 96px;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            if root.items.length == 0: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: root.total-count == 0 ? "Memuat katalog…" : "Tidak ada item yang cocok";
+                    color: Theme.text-secondary;
+                    font-size: 13.5px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                if root.total-count > 0: Text {
+                    text: "Ubah kata kunci pencarian atau pilih tab Semua.";
+                    color: Theme.text-muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+            }
+
+            if root.items.length > 0: ListView {
+                vertical-stretch: 1;
+
+                for it[idx] in root.items: CatalogRow {
+                    item: it;
+                    fallback-icon: root.icon;
+                    compact: root.compact;
+                    is-running: root.busy-id == it.id;
+                    any-busy: root.busy-id != "";
+                    progress-text: root.progress;
+                    progress-badge: root.progress-badge;
+                    progress-pct: root.progress-pct;
+                    progress-downloading: root.progress-downloading;
+                    show-divider: idx + 1 < root.items.length;
+                    install => { root.install(it.id); }
+                    uninstall => { root.uninstall(it.id); }
+                    open-detail => { root.open-detail(it.id); }
+                }
+            }
+        }
+    }
+}

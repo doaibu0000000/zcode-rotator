@@ -1,0 +1,60 @@
+[package]
+name = "zr-net"
+version = "0.1.0"
+edition = "2021"
+description = "Modul HTTP client throughput-tinggi (hyper 1.x) untuk request ke server pihak ketiga"
+
+# Crate mandiri — sengaja tidak tergabung ke workspace manapun
+# agar build proyek zcode-rotator di folder induk tidak berubah.
+[workspace]
+
+[lib]
+name = "zr_net"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zr-net-demo"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "fs", "sync"] }
+hyper = { version = "1", features = ["http1", "http2", "client", "server"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "http2", "tokio"] }
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+bytes = "1"
+tower-service = "0.3"
+futures-util = { version = "0.3", default-features = false, features = ["async-await", "std"] }
+
+# TLS 1.3 + HTTP/2 via ALPN. Provider "ring" dipilih agar build Windows/MSVC
+# mulus (aws-lc-rs butuh NASM/CMake tambahan).
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "http2", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-native-certs = "0.8"
+webpki-roots = "0.26"
+
+# Dekompresi respons streaming (br, zstd, gzip) + kompresi request brotli opsional.
+async-compression = { version = "0.4", features = ["tokio", "gzip", "brotli", "zstd"] }
+
+# JSON cepat (SIMD) untuk parsing; serde_json dipakai untuk serialisasi & NDJSON stream.
+simd-json = "0.15"
+serde = "1"
+serde_json = "1"
+
+thiserror = "2"
+mimalloc = "0.1"
+fastrand = "2"
+httpdate = "1"
+socket2 = "0.6"
+base64 = "0.22"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["async_tokio"] }
+tempfile = "3"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+

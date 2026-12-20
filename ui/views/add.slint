@@ -1,0 +1,429 @@
+// ui/views/add.slint — Tambah Akun (Buat Otomatis, ringkas & presisi sejajar 1 baris)
+
+import { ListView } from "std-widgets.slint";
+import { Theme, LogLineItem } from "../theme.slint";
+import { Card, Badge, Icon, ActionButton, StepperControl } from "../components.slint";
+
+export component AddAccountView inherits VerticalLayout {
+    in property <bool> compact: false;
+
+    in property <string> current-ip: "Memeriksa...";
+    in property <int> ip-used: 0;
+    in property <int> ip-remaining: 5;
+    in property <bool> ip-checked: false;
+    in property <bool> ip-checking: false;
+
+    in-out property <int> target-count: 0; // 0 = otomatis sisa slot
+    in property <bool> create-running: false;
+    in property <bool> is-busy: false;
+    in property <[LogLineItem]> live-logs;
+
+    in property <string> domain-summary: "tmailgo.com";
+    in property <int> domain-summary-kind: 0; // 0 = tmailgo, 1 = domain sendiri aktif, 2 = peringatan / jeda
+    in property <int> blocked-domain-count: 0;
+
+    callback start-create(int);
+    callback cancel-create();
+    callback import-accounts();
+    callback open-domain-manager();
+    callback clear-logs();
+
+    padding: 6px;
+    spacing: 6px;
+
+    // ---- Kartu Buat Akun Otomatis (Baris 1: Status IP & Kontrol | Baris 2: Status Domain & Kelola Domain) ----
+    Card {
+        vertical-stretch: 0;
+        clip: true;
+
+        VerticalLayout {
+            spacing: 0px;
+
+        HorizontalLayout {
+            padding: root.compact ? 14px : 18px;
+            padding-bottom: root.compact ? 12px : 14px;
+            spacing: root.compact ? 14px : 18px;
+
+            // Kiri: Baris IP (tinggi 22px, sejajar persis dengan "Jumlah Akun") + Meter 5 slot (tinggi 36px, sejajar persis dengan [- Auto +])
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    height: 22px;
+                    alignment: start;
+                    spacing: 8px;
+
+                    Text {
+                        text: "IP Anda:";
+                        color: #9A9AA1;
+                        font-size: 12.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.ip-checking ? "Memeriksa..." : root.current-ip;
+                        color: #F3F3F5;
+                        font-size: 13.5px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    if root.ip-checked: Badge {
+                        text: root.ip-remaining > 0 ? (root.ip-remaining + " slot tersedia") : "Ganti IP dulu";
+                        fg: root.ip-remaining > 0 ? Theme.accent : Theme.amber;
+                        bg: root.ip-remaining > 0 ? Theme.accent-soft : Theme.amber-soft;
+                        dot: true;
+                    }
+                }
+
+                // Meter 5 slot ramping — tinggi wadah 36px sama persis dengan StepperControl agar sejajar lurus dengan [- Auto +]
+                VerticalLayout {
+                    height: 36px;
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for idx in [1, 2, 3, 4, 5]: Rectangle {
+                            horizontal-stretch: 1;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: idx <= root.ip-used ? Theme.accent : Theme.accent-soft;
+                            border-width: 1px;
+                            border-color: idx <= root.ip-used ? Theme.accent : Theme.accent-border;
+                        }
+                    }
+                }
+            }
+
+            // Pemisah vertikal halus
+            Rectangle {
+                width: 1px;
+                background: Theme.border-subtle;
+            }
+
+            // Kanan: Jumlah Akun (wadah 22px sejajar IP Anda) + stepper Auto (36px) + Import (36px) + Buat Akun / Batalkan (36px)
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                alignment: end;
+                spacing: 8px;
+
+                VerticalLayout {
+                    alignment: end;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        height: 22px;
+                        alignment: start;
+
+                        Text {
+                            text: "Jumlah Akun";
+                            color: #B6B6BC;
+                            font-size: 12.5px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    StepperControl {
+                        width: root.compact ? 124px : 134px;
+                        display-value: root.target-count == 0 ? "Auto" : (root.target-count + " akun");
+                        enabled: !root.create-running && !root.is-busy;
+                        decrement => {
+                            root.target-count = Math.max(0, root.target-count - 1);
+                        }
+                        increment => {
+                            root.target-count = Math.min(30, root.target-count + 1);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: end;
+
+                    ActionButton {
+                        min-width: root.compact ? 88px : 96px;
+                        text: "Import";
+                        icon: "upload";
+                        variant: "secondary";
+                        enabled: !root.create-running && !root.is-busy;
+                        clicked => { root.import-accounts(); }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: end;
+
+                    if !root.create-running: ActionButton {
+                        min-width: root.compact ? 110px : 116px;
+                        text: "Buat Akun";
+                        icon: "sparkles";
+                        variant: "primary";
+                        enabled: !root.is-busy;
+                        clicked => { root.start-create(root.target-count); }
+                    }
+
+                    if root.create-running: ActionButton {
+                        min-width: root.compact ? 110px : 116px;
+                        text: "Batalkan";
+                        icon: "x";
+                        variant: "danger-soft";
+                        clicked => { root.cancel-create(); }
+                    }
+                }
+            }
+        }
+
+            // Pemisah horizontal halus antara kontrol IP dan bar Domain
+            Rectangle {
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            // Baris 2: Ringkasan Domain Email & Jeda Blokir 1 Minggu + Tombol Kelola Domain
+            HorizontalLayout {
+                padding-left: root.compact ? 14px : 18px;
+                padding-right: root.compact ? 14px : 18px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            name: "globe";
+                            size: 14px;
+                            color: root.domain-summary-kind == 1 ? Theme.accent :
+                                root.domain-summary-kind == 2 ? Theme.amber : #9A9AA1;
+                        }
+                    }
+
+                    Text {
+                        text: "Domain Email:";
+                        color: #9A9AA1;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Badge {
+                            text: root.domain-summary;
+                            dot: true;
+                            fg: root.domain-summary-kind == 1 ? Theme.accent :
+                                root.domain-summary-kind == 2 ? Theme.amber : #D4D4D8;
+                            bg: root.domain-summary-kind == 1 ? Theme.accent-soft :
+                                root.domain-summary-kind == 2 ? Theme.amber-soft : Theme.bg-elevated;
+                        }
+                    }
+
+                    if root.blocked-domain-count > 0: VerticalLayout {
+                        alignment: center;
+                        Badge {
+                            text: root.blocked-domain-count + " jeda 1 mgg";
+                            fg: Theme.amber;
+                            bg: Theme.amber-soft;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: "Kelola Domain";
+                        icon: "globe";
+                        compact: true;
+                        variant: "secondary";
+                        clicked => { root.open-domain-manager(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Terminal Modern (selaras abu netral CapCut + lampu kontrol merah · kuning · hijau) ----
+    Card {
+        vertical-stretch: 1;
+        bg: #1B1B1B;
+        border-col: Theme.border-default;
+        radius: Theme.radius-md;
+        clip: true;
+
+        VerticalLayout {
+            // Titlebar Terminal bergaya modern (merah · kuning · hijau + ikon terminal)
+            Rectangle {
+                height: 38px;
+                background: #2C2C2E;
+
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 10px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 10px;
+
+                        // Lampu indikator warna modern (merah, kuning, hijau)
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 7px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 11px;
+                                    height: 11px;
+                                    border-radius: 5.5px;
+                                    background: #FF5F56;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 11px;
+                                    height: 11px;
+                                    border-radius: 5.5px;
+                                    background: #FFBD2E;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 11px;
+                                    height: 11px;
+                                    border-radius: 5.5px;
+                                    background: #27C93F;
+                                }
+                            }
+                        }
+
+                        // Pemisah tipis
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 1px;
+                                height: 14px;
+                                background: Theme.border-default;
+                            }
+                        }
+
+                        // Ikon terminal + judul
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 7px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Icon {
+                                    name: "terminal";
+                                    size: 13px;
+                                    color: Theme.accent;
+                                }
+                            }
+                            Text {
+                                text: "Terminal";
+                                color: #F3F3F5;
+                                font-size: 13.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            if root.live-logs.length > 0 && !root.create-running: VerticalLayout {
+                                alignment: center;
+                                Badge {
+                                    text: root.live-logs.length + "";
+                                    fg: Theme.text-secondary;
+                                    bg: Theme.bg-hover;
+                                }
+                            }
+                            if root.create-running: VerticalLayout {
+                                alignment: center;
+                                Badge {
+                                    text: "Berjalan";
+                                    fg: Theme.accent;
+                                    bg: Theme.accent-soft;
+                                    dot: true;
+                                }
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        ActionButton {
+                            text: "Bersihkan";
+                            compact: true;
+                            variant: "ghost";
+                            enabled: root.live-logs.length > 0;
+                            clicked => { root.clear-logs(); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            if root.live-logs.length == 0: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: start;
+                padding: 14px;
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Text {
+                        text: "$";
+                        color: Theme.accent;
+                        font-size: 12.5px;
+                        font-weight: 700;
+                        font-family: "Consolas";
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Siap — progres pembuatan akun dan log aktivitas akan tampil di sini.";
+                        color: #9A9AA1;
+                        font-size: 12.5px;
+                        font-family: "Consolas";
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.live-logs.length > 0: ListView {
+                vertical-stretch: 1;
+                for line in root.live-logs: HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    spacing: 10px;
+                    Text {
+                        text: line.time;
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-family: "Consolas";
+                        width: 60px;
+                    }
+                    Text {
+                        text: line.text;
+                        color: line.level == 1 ? Theme.emerald :
+                            line.level == 2 ? Theme.amber :
+                            line.level == 3 ? Theme.rose : #B6B6BC;
+                        font-size: 12.5px;
+                        font-family: "Consolas";
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

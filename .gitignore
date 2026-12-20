@@ -1,0 +1,23 @@
+# Build artifacts & compiled binaries
+/target/
+/zr-net/target/
+*.exe
+*.exe.old
+*.pdb
+*.o
+*.a
+
+# Runtime data, credentials, tokens, logs & backups
+/data/
+proxy.json
+config.json
+zcode-rotator-akun-*.json
+*.har
+*.log
+*.flag
+*.bak
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini

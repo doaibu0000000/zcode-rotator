@@ -1,0 +1,719 @@
+// ui/views/accounts.slint — Daftar Akun bersih, rata presisi, dan mudah dipakai
+
+import { ListView } from "std-widgets.slint";
+import { Theme, AccountItem, FocusBridge } from "../theme.slint";
+import { Card, Badge, Icon, ActionButton, QuotaBar, TextField, DropdownMenuItem, PopoverDismissArea } from "../components.slint";
+
+export component AccountsView inherits Rectangle {
+    in property <bool> compact: false;
+    in property <[AccountItem]> accounts;
+    in-out property <string> search-query: "";
+    in property <int> filter-mode: 0; // 0=Semua, 1=Siap, 2=Tanpa Plan, 3=Bermasalah
+    in property <int> count-all: 0;
+    in property <int> count-ready: 0;
+    in property <int> count-noplan: 0;
+    in property <int> count-error: 0;
+    in-out property <bool> filter-menu-open: false;
+    in-out property <int> hovered-filter-mode: 0;
+
+    in property <bool> bulk-mode: false;
+    in property <int> selected-count: 0;
+
+    in property <bool> is-refreshing: false;
+    in property <int> refresh-done: 0;
+    in property <int> refresh-total: 0;
+    in property <bool> is-busy: false;
+    in property <bool> zcode-running: false;
+
+    callback search-changed(string);
+    callback set-filter(int);
+    callback export-filter-accounts(int);
+    callback delete-filter-accounts(int);
+    callback refresh-balances();
+    callback capture-active();
+    callback restart-zcode();
+    callback toggle-bulk-mode();
+    callback toggle-select(string);
+    callback select-all-visible();
+    callback clear-selection();
+    callback request-bulk-delete();
+
+    callback use-account(string);
+    callback open-account-detail(string);
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        padding: 6px;
+        spacing: 6px;
+
+    // ---- Toolbar: Pencarian, Filter & Tombol Aksi Sejajar ----
+    HorizontalLayout {
+        vertical-stretch: 0;
+        spacing: 6px;
+
+        TextField {
+            horizontal-stretch: 1;
+            min-width: root.compact ? 110px : 150px;
+            icon: "search";
+            clearable: true;
+            placeholder: "Cari email akun...";
+            text <=> root.search-query;
+            edited(val) => { root.search-changed(val); }
+        }
+
+        filter-btn := Rectangle {
+            height: 36px;
+            min-width: 102px;
+            horizontal-stretch: 0;
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            background: filter-ta.has-hover || root.filter-menu-open ? Theme.bg-hover : Theme.bg-elevated;
+            border-width: 1px;
+            border-color: root.filter-menu-open ? Theme.border-focus :
+                (filter-ta.has-hover ? Theme.border-strong : Theme.border-default);
+            animate background { duration: 100ms; }
+            animate border-color { duration: 100ms; }
+
+            filter-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    FocusBridge.clear-seq += 1;
+                    if !root.filter-menu-open {
+                        root.hovered-filter-mode = root.filter-mode == 1 || root.filter-mode == 2 ? root.filter-mode : 0;
+                        if root.filter-mode == 0 || root.filter-mode == 1 {
+                            root.sub-filter-mode = root.filter-mode;
+                        }
+                    }
+                    root.filter-menu-open = !root.filter-menu-open;
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: center;
+
+                Text {
+                    text: root.filter-mode == 1 ? "Siap" :
+                          root.filter-mode == 2 ? "Tanpa Plan" : "Semua";
+                    color: root.filter-mode != 0 ? Theme.accent : #F3F3F5;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: root.filter-mode == 1 ? root.count-ready :
+                          root.filter-mode == 2 ? root.count-noplan : root.count-all;
+                    color: root.filter-mode != 0 ? Theme.accent : #9A9AA1;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        name: "chevron-down";
+                        size: 13px;
+                        color: root.filter-menu-open ? Theme.text-primary : Theme.text-secondary;
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 5px;
+
+            ActionButton {
+                height: 36px;
+                text: root.bulk-mode ? "Batal Pilih" : "Hapus";
+                icon: "trash";
+                compact: root.compact;
+                variant: root.bulk-mode ? "danger-soft" : "secondary";
+                clicked => { root.toggle-bulk-mode(); }
+            }
+            ActionButton {
+                height: 36px;
+                text: root.zcode-running ? (root.compact ? "Restart" : "Restart ZCode") : "Buka ZCode";
+                icon: "power";
+                compact: root.compact;
+                variant: "secondary";
+                enabled: !root.is-busy;
+                clicked => { root.restart-zcode(); }
+            }
+            ActionButton {
+                height: 36px;
+                text: root.is-refreshing ? (root.refresh-done + " / " + root.refresh-total) : "Segarkan";
+                icon: "refresh";
+                compact: root.compact;
+                variant: "primary";
+                enabled: !root.is-refreshing;
+                clicked => { root.refresh-balances(); }
+            }
+        }
+    }
+
+    // ---- Progres Segarkan Live ----
+    if root.is-refreshing && root.refresh-total > 0: Card {
+        vertical-stretch: 0;
+        height: 40px;
+        bg: Theme.bg-elevated;
+        border-col: Theme.accent-border;
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 14px;
+
+            Text {
+                text: "Memeriksa kuota " + root.refresh-done + " dari " + root.refresh-total + " akun...";
+                color: Theme.accent-hover;
+                font-size: 12px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.bg-canvas;
+                    clip: true;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        height: parent.height;
+                        width: parent.width * (root.refresh-done / Math.max(1, root.refresh-total));
+                        border-radius: 3px;
+                        background: Theme.accent;
+                        animate width { duration: 120ms; }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Bar Hapus Massal ----
+    if root.bulk-mode: Card {
+        vertical-stretch: 0;
+        height: 44px;
+        bg: Theme.rose-soft;
+        border-col: Theme.rose-border;
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 12px;
+            alignment: space-between;
+
+            Text {
+                text: root.selected-count + " akun dipilih";
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: "Pilih Semua";
+                        compact: true;
+                        variant: "secondary";
+                        clicked => { root.select-all-visible(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: "Reset";
+                        compact: true;
+                        variant: "ghost";
+                        clicked => { root.clear-selection(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: "Hapus (" + root.selected-count + ")";
+                        icon: "trash";
+                        compact: true;
+                        variant: "danger";
+                        enabled: root.selected-count > 0;
+                        clicked => { root.request-bulk-delete(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Tabel Akun (Header & Baris Rata Presisi) ----
+    Card {
+        vertical-stretch: 1;
+        clip: true;
+
+        VerticalLayout {
+            // Header Tabel (seragam dengan Katalog & Subagents)
+            Rectangle {
+                height: 34px;
+                background: Theme.bg-elevated;
+
+                HorizontalLayout {
+                    padding-left: root.compact ? 12px : 16px;
+                    padding-right: root.compact ? 12px : 16px;
+                    spacing: root.compact ? 8px : 12px;
+
+                    Text {
+                        text: root.bulk-mode ? "" : "#";
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        width: 28px;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "AKUN";
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "GLM-5.4";
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        width: root.compact ? 94px : 112px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "FLASH";
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        width: root.compact ? 94px : 112px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "AKSI";
+                        color: #8E8E95;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        width: root.compact ? 98px : 104px;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            if root.accounts.length == 0: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: root.count-all == 0 ? "Belum ada akun tersimpan" : "Akun tidak ditemukan";
+                    color: #D4D4D8;
+                    font-size: 14px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.count-all == 0 ? "Buka menu Tambah Akun untuk mulai menambahkan akun." : "Coba kata kunci atau filter lain.";
+                    color: #9A9AA1;
+                    font-size: 12.5px;
+                    horizontal-alignment: center;
+                }
+            }
+
+            if root.accounts.length > 0: ListView {
+                vertical-stretch: 1;
+
+                for acc in root.accounts: Rectangle {
+                    height: root.compact ? 45px : 50px;
+                    background: acc.selected ? #3A2527 :
+                        (row-ta.has-hover ? Theme.bg-hover : transparent);
+
+                    Rectangle {
+                        y: parent.height - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.border-subtle;
+                    }
+
+                    row-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            FocusBridge.clear-seq += 1;
+                            if root.bulk-mode {
+                                if !acc.is-active {
+                                    root.toggle-select(acc.name);
+                                }
+                            } else {
+                                root.open-account-detail(acc.name);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: root.compact ? 12px : 16px;
+                        padding-right: root.compact ? 12px : 16px;
+                        spacing: root.compact ? 8px : 12px;
+
+                        // Nomor / Checkbox
+                        HorizontalLayout {
+                            width: 28px;
+                            alignment: start;
+
+                            if !root.bulk-mode: Text {
+                                text: acc.index;
+                                color: acc.is-active ? Theme.accent : #9A9AA1;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            if root.bulk-mode: VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 18px;
+                                    height: 18px;
+                                    border-radius: 5px;
+                                    background: acc.is-active ? Theme.bg-surface :
+                                        (acc.selected ? Theme.rose : Theme.bg-input);
+                                    border-width: 1px;
+                                    border-color: acc.is-active ? Theme.border-subtle :
+                                        (acc.selected ? Theme.rose : Theme.border-strong);
+                                    opacity: acc.is-active ? 0.3 : 1.0;
+
+                                    if acc.selected: Icon {
+                                        x: 3px;
+                                        y: 3px;
+                                        name: "check";
+                                        size: 12px;
+                                        color: #FFFFFF;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Email + Status (bersih tanpa clutter)
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            alignment: start;
+                            spacing: 7px;
+
+                            Text {
+                                text: acc.email;
+                                color: acc.is-active ? Theme.accent : #F3F3F5;
+                                font-size: root.compact ? 13px : 14px;
+                                font-weight: acc.is-active ? 600 : 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if acc.is-active: VerticalLayout {
+                                alignment: center;
+                                Badge {
+                                    text: "Aktif";
+                                    fg: Theme.accent;
+                                    bg: Theme.accent-soft;
+                                    dot: true;
+                                }
+                            }
+
+                            if !acc.is-active && acc.note != "": VerticalLayout {
+                                alignment: center;
+                                Badge {
+                                    text: acc.note;
+                                    fg: acc.status-kind == 2 ? Theme.rose : Theme.amber;
+                                    bg: acc.status-kind == 2 ? Theme.rose-soft : Theme.amber-soft;
+                                }
+                            }
+                        }
+
+                        // GLM-5.4
+                        HorizontalLayout {
+                            width: root.compact ? 94px : 112px;
+                            alignment: center;
+                            QuotaBar {
+                                percent: acc.glm54-pct;
+                                label-text: acc.glm54-text;
+                                bar-width: root.compact ? 44px : 58px;
+                            }
+                        }
+
+                        // Flash
+                        HorizontalLayout {
+                            width: root.compact ? 94px : 112px;
+                            alignment: center;
+                            QuotaBar {
+                                percent: acc.flash-pct;
+                                label-text: acc.flash-text;
+                                bar-width: root.compact ? 44px : 58px;
+                            }
+                        }
+
+                        // Aksi Simpel: Pakai + Detail (...)
+                        HorizontalLayout {
+                            width: root.compact ? 98px : 104px;
+                            spacing: 6px;
+                            alignment: end;
+
+                            if !acc.is-active: VerticalLayout {
+                                alignment: center;
+                                ActionButton {
+                                    text: "Pakai";
+                                    compact: true;
+                                    variant: "accent-soft";
+                                    enabled: !root.is-busy;
+                                    clicked => { root.use-account(acc.name); }
+                                }
+                            }
+
+                            if acc.is-active: VerticalLayout {
+                                alignment: center;
+                                Badge {
+                                    text: "Dipakai";
+                                    fg: Theme.accent;
+                                    bg: Theme.accent-soft;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                ActionButton {
+                                    width: 30px;
+                                    icon: "more";
+                                    compact: true;
+                                    variant: "ghost";
+                                    clicked => { root.open-account-detail(acc.name); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    // ---- Popover Menu Filter + Popup Aksi Berdempetan (Simpan / Hapus) ----
+    if root.filter-menu-open: PopoverDismissArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        open <=> root.filter-menu-open;
+    }
+
+    property <length> filter-menu-w: 214px;
+    property <length> filter-sub-w: 140px;
+    property <length> filter-menu-x: Math.max(8px, (filter-btn.absolute-position.x - root.absolute-position.x) + filter-btn.width - root.filter-menu-w);
+    property <length> filter-menu-y: (filter-btn.absolute-position.y - root.absolute-position.y) + filter-btn.height + 6px;
+    property <bool> filter-sub-on-right: (root.filter-menu-x + root.filter-menu-w + 4px + root.filter-sub-w) <= (root.width - 8px);
+    property <length> filter-sub-x: root.filter-sub-on-right ?
+        (root.filter-menu-x + root.filter-menu-w + 4px) :
+        Math.max(8px, root.filter-menu-x - root.filter-sub-w - 4px);
+    property <int> sub-filter-mode: 0;
+    property <length> filter-sub-y: root.filter-menu-y + (root.sub-filter-mode == 1 ? 36px : 0px);
+    property <int> hovered-filter-count: root.sub-filter-mode == 1 ? root.count-ready : root.count-all;
+    property <float> filter-menu-progress: 0.0;
+
+    states [
+        filter-open when root.filter-menu-open: {
+            filter-menu-progress: 1.0;
+            in {
+                animate filter-menu-progress {
+                    duration: 210ms;
+                    easing: cubic-bezier(0.22, 1, 0.36, 1);
+                }
+            }
+            out {
+                animate filter-menu-progress {
+                    duration: 130ms;
+                    easing: ease-out;
+                }
+            }
+        }
+    ]
+
+    filter-sub-anim := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        out property <float> progress: 0.0;
+
+        states [
+            open when root.filter-menu-open && root.hovered-filter-mode != 2: {
+                progress: 1.0;
+                in {
+                    animate progress {
+                        duration: 240ms;
+                        delay: 55ms;
+                        easing: cubic-bezier(0.22, 1, 0.36, 1);
+                    }
+                }
+                out {
+                    animate progress {
+                        duration: 110ms;
+                        easing: ease-out;
+                    }
+                }
+            }
+        ]
+    }
+
+    if root.filter-menu-progress > 0.005: Card {
+        width: root.filter-menu-w;
+        height: filter-menu-col.preferred-height;
+        x: root.filter-menu-x;
+        y: root.filter-menu-y - 10px * (1.0 - root.filter-menu-progress);
+        opacity: root.filter-menu-progress;
+        bg: #2B2B2D;
+        border-col: #444448;
+        radius: 12px;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #000000AA;
+
+        TouchArea {}
+
+        filter-menu-col := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+
+            DropdownMenuItem {
+                label: "Semua";
+                icon: "users";
+                count: root.count-all;
+                active: root.filter-mode == 0;
+                has-submenu: true;
+                submenu-open: root.hovered-filter-mode == 0;
+                hovered => {
+                    if root.filter-menu-open {
+                        root.hovered-filter-mode = 0;
+                        root.sub-filter-mode = 0;
+                    }
+                }
+                clicked => {
+                    if root.filter-menu-open {
+                        root.filter-menu-open = false;
+                        root.set-filter(0);
+                    }
+                }
+            }
+            DropdownMenuItem {
+                label: "Siap";
+                icon: "check-circle";
+                count: root.count-ready;
+                active: root.filter-mode == 1;
+                has-submenu: true;
+                submenu-open: root.hovered-filter-mode == 1;
+                hovered => {
+                    if root.filter-menu-open {
+                        root.hovered-filter-mode = 1;
+                        root.sub-filter-mode = 1;
+                    }
+                }
+                clicked => {
+                    if root.filter-menu-open {
+                        root.filter-menu-open = false;
+                        root.set-filter(1);
+                    }
+                }
+            }
+            DropdownMenuItem {
+                label: "Tanpa Plan";
+                icon: "minus-circle";
+                count: root.count-noplan;
+                active: root.filter-mode == 2;
+                has-submenu: false;
+                reserve-submenu-slot: true;
+                hovered => {
+                    if root.filter-menu-open {
+                        root.hovered-filter-mode = 2;
+                    }
+                }
+                clicked => {
+                    if root.filter-menu-open {
+                        root.filter-menu-open = false;
+                        root.set-filter(2);
+                    }
+                }
+            }
+        }
+    }
+
+    // Jembatan transparan di celah 4px agar geser kursor ke popup Simpan/Hapus tetap mulus
+    if root.filter-menu-open && root.hovered-filter-mode != 2: Rectangle {
+        x: root.filter-sub-on-right ? (root.filter-menu-x + root.filter-menu-w) : (root.filter-sub-x + root.filter-sub-w);
+        y: root.filter-menu-y;
+        width: 6px;
+        height: 76px;
+        background: transparent;
+        TouchArea {}
+    }
+
+    // Popup baru berdempetan: dua pilihan (Simpan & Hapus) untuk kategori filter yang disorot (kecuali Tanpa Plan)
+    if filter-sub-anim.progress > 0.005: Card {
+        width: root.filter-sub-w;
+        height: filter-sub-col.preferred-height;
+        x: root.filter-sub-x + (root.filter-sub-on-right ? -18px : 18px) * (1.0 - filter-sub-anim.progress);
+        y: root.filter-sub-y;
+        opacity: filter-sub-anim.progress;
+        animate y { duration: 160ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        bg: #2B2B2D;
+        border-col: #444448;
+        radius: 12px;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #000000AA;
+
+        TouchArea {}
+
+        filter-sub-col := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+
+            DropdownMenuItem {
+                label: "Simpan";
+                icon: "download";
+                enabled: root.hovered-filter-count > 0 && !root.is-busy;
+                clicked => {
+                    if root.filter-menu-open && root.hovered-filter-mode != 2 {
+                        root.filter-menu-open = false;
+                        root.export-filter-accounts(root.sub-filter-mode);
+                    }
+                }
+            }
+            DropdownMenuItem {
+                label: "Hapus";
+                icon: "trash";
+                danger: true;
+                enabled: root.hovered-filter-count > 0 && !root.is-busy;
+                clicked => {
+                    if root.filter-menu-open && root.hovered-filter-mode != 2 {
+                        root.filter-menu-open = false;
+                        root.delete-filter-accounts(root.sub-filter-mode);
+                    }
+                }
+            }
+        }
+    }
+}

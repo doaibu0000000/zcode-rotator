@@ -1,0 +1,135 @@
+// ui/theme.slint — Design tokens & data models (CapCut Studio Dark — pixel-matched)
+
+export struct AccountItem {
+    index: int,
+    name: string,
+    email: string,
+    is-active: bool,
+    glm54-pct: float,       // -1.0 bila belum ada plan
+    glm54-text: string,     // mis. "98%" atau "—"
+    flash-pct: float,       // -1.0 bila belum ada plan
+    flash-text: string,     // mis. "100%" atau "—"
+    reset-time: string,     // ditampilkan di detail akun
+    note: string,           // keterangan singkat bila bermasalah
+    status-kind: int,       // 0 = siap, 1 = tanpa plan, 2 = bermasalah, 3 = habis
+    selected: bool,         // pilihan hapus massal
+    device-info: string,    // info device di modal detail
+    last-balance: string,   // jam terakhir dicek
+}
+
+export struct RotationLogItem {
+    time: string,
+    from-account: string,
+    to-account: string,
+    model: string,
+    reason: string,
+    result: string,
+    ok: bool,
+}
+
+export struct LogLineItem {
+    time: string,
+    text: string,
+    level: int, // 0 = info, 1 = ok, 2 = warn, 3 = err
+}
+
+export struct CatalogItem {
+    id: string,
+    name: string,
+    repo: string,
+    desc: string,
+    tag: string,
+    state: int,         // 0 = belum, 1 = terpasang, 2 = perlu perbaikan / sebagian
+    state-text: string,
+    detail: string,
+    deps: string,       // Prasyarat runtime (otomatis dipasang bila belum ada)
+    has-update: bool,   // True bila versi/data lebih baru tersedia di upstream
+    update-info: string, // Ringkasan versi (mis. "v3.14.1 → v3.14.2")
+}
+
+export struct BuiltInSubagentItem {
+    name: string,
+    desc: string,
+    tools-label: string,
+    color: string,
+    model-mode: string,   // "GLM-5.4", "GLM-5.3-Flash", "default", "inherit"
+    reasoning: string,    // "low", "high", "max"
+    summary: string,
+    auto-count: int,      // 0 = Off (bawaan ZCode), 1..=8 = jumlah agent paralel
+}
+
+export struct CustomDomainItem {
+    domain: string,
+    blocked: bool,
+    blocked-text: string,   // mis. "Jeda 6 hari 23 jam"
+    mx-state: int,          // 0 = belum dicek, 1 = MX siap, 2 = belum ada MX / gagal
+    mx-text: string,        // mis. "MX Siap (ForwardEmail)"
+}
+
+export struct BlockedDomainItem {
+    domain: string,
+    is-custom: bool,
+    remaining-text: string, // mis. "6 hari 23 jam"
+    unlock-at: string,      // mis. "14/12 16:13"
+}
+
+export global Theme {
+    // Surfaces — Exact CapCut Desktop Neutral Charcoal Studio Palette
+    out property <color> bg-canvas:       #1C1C1C; // Gutter / frame terluar CapCut
+    out property <color> bg-sidebar:      #262626; // Panel utama CapCut (header & workspace)
+    out property <color> bg-surface:      #2C2C2E; // Kartu konten di dalam panel
+    out property <color> bg-elevated:     #323235; // Tombol sekunder & header tabel
+    out property <color> bg-hover:        #3B3B3B; // Hover & permukaan aktif CapCut
+    out property <color> bg-active-nav:   #303030; // Permukaan item nav terpilih
+    out property <color> bg-input:        #1E1E1E; // Input teks & track kontrol
+    out property <color> bg-modal:        #2A2A2C; // Modal dialog
+    out property <color> bg-scrim:        #000000BF;
+
+    // Hairline Borders — Neutral Graphite (tanpa tint biru)
+    out property <color> border-subtle:   #343437;
+    out property <color> border-default:  #3E3E42; // Border kartu presisi CapCut
+    out property <color> border-strong:   #525257;
+    out property <color> border-focus:    #00C1CD55; // Fokus teal lembut (nyaman di mata)
+
+    // Typography — Crisp Neutral Studio Grays
+    out property <color> text-primary:    #EDEDED;
+    out property <color> text-secondary:  #A6A6A6;
+    out property <color> text-muted:      #787878;
+    out property <color> text-on-accent:  #111111; // Kontras tajam di atas Cyan CapCut
+
+    // Signature CapCut Cyan Accent (#00C1CD exact)
+    out property <color> accent:          #00C1CD;
+    out property <color> accent-hover:    #16D4E0;
+    out property <color> accent-press:    #00A3AD;
+    out property <color> accent-soft:     #00C1CD22;
+    out property <color> accent-border:   #00C1CD66;
+
+    // Semantic Accents (selaras dengan abu netral CapCut)
+    out property <color> emerald:         #20C982;
+    out property <color> emerald-hover:   #34DA93;
+    out property <color> emerald-soft:    #20C9821E;
+    out property <color> emerald-border:  #20C98252;
+
+    out property <color> amber:           #F5B041;
+    out property <color> amber-soft:      #F5B0411E;
+    out property <color> amber-border:    #F5B04152;
+
+    out property <color> rose:            #EF5350;
+    out property <color> rose-hover:      #F66A67;
+    out property <color> rose-soft:       #EF53501E;
+    out property <color> rose-border:     #EF535055;
+
+    out property <color> cyan:            #00C1CD;
+    out property <color> cyan-soft:       #00C1CD22;
+    out property <color> cyan-border:     #00C1CD5A;
+
+    // Radii — Presisi CapCut Desktop (8px panel & kartu, 6px kontrol)
+    out property <length> radius-xs: 6px;
+    out property <length> radius-sm: 6px;
+    out property <length> radius-md: 8px;
+    out property <length> radius-lg: 10px;
+}
+
+export global FocusBridge {
+    in-out property <int> clear-seq: 0;
+}

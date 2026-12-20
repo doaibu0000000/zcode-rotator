@@ -1,0 +1,16 @@
+# Toolchain windows-gnu di mesin ini tidak menemukan dlltool lewat PATH,
+# padahal crate yang memakai raw-dylib (mis. getrandom 0.4 via cc/jobserver)
+# membutuhkannya saat kompilasi. Arahkan eksplisit ke dlltool yang dibundel
+# rustup. Konfigurasi ini hanya berlaku untuk crate zr-net.
+[target.x86_64-pc-windows-gnu]
+rustflags = [
+    '-C',
+    'dlltool=C:\Users\agung\.zr-tools\mingw64\bin\dlltool.exe',
+]
+
+# Crate berbasis C (ring, mimalloc, zstd-sys) butuh compiler C. Mesin ini tidak
+# punya MSVC/mingw di PATH, jadi dipakai mingw-w64 portabel (WinLibs 16.2.0)
+# yang diekstrak lokal — tanpa instalasi sistem.
+[env]
+CC_x86_64_pc_windows_gnu = 'C:\Users\agung\.zr-tools\mingw64\bin\gcc.exe'
+AR_x86_64_pc_windows_gnu = 'C:\Users\agung\.zr-tools\mingw64\bin\ar.exe'

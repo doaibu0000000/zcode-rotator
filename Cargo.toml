@@ -1,0 +1,85 @@
+[package]
+name = "zcode-rotator"
+# VERSI TOOL DIBERI NAMA MANUAL DI SINI — dikonvensikan mengikuti versi
+# fallback aplikasi ZCode di src/net.rs (ZCODE_APP_VERSION_FALLBACK).
+# Saat runtime, zr otomatis membaca versi ZCode terpasang bila lebih baru.
+version = "4.0.0"
+edition = "2021"
+description = "ZCode Rotator - pergantian akun ZCode otomatis (port Rust dari zcode-rotator.js)"
+default-run = "zr"
+
+[[bin]]
+name = "zr"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util", "signal"] }
+zr-net = { path = "zr-net" }
+tokio-tungstenite = "0.24"
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+base64 = "0.22"
+sha2 = "0.10"
+aes-gcm = "0.10"
+scrypt = { version = "0.11", default-features = false }
+rand = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+url = "2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-roots = "0.26"
+rustls-pki-types = "1"
+slint = { version = "1.19", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "backend-winit",
+  "unstable-winit-030",
+  "renderer-femtovg",
+  "renderer-software",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Console",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_Security",
+  "Win32_System_Variant",
+  "Win32_Storage_FileSystem",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinSock",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+# "s" = optimasi ukuran yang tetap cepat (riil untuk tool berbasis jaringan/
+# browser ini). Kalau butuh throughput CPU maksimal (dekompresi brotli/gzip
+# berkas besar), ganti ke 3: exe jadi ~7,26 MB. "z" cuma ~2% lebih kecil lagi
+# tapi memperlambat loop kompresi — tidak sepadan.
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+# Buang simbol/debuginfo hasil linker (tabel COFF windows-gnu ~1 MB) — exe
+# tetap jalan normal; panic hanya dicatat sebagai pesan via hook di main.rs.
+strip = "symbols"
