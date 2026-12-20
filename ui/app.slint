@@ -1,6 +1,6 @@
 // ui/app.slint — Root Desktop Window (Top Nav Bar, Compact, Smart-Responsive)
 
-import { Theme, FocusBridge, AccountItem, RotationLogItem, LogLineItem, CatalogItem, BuiltInSubagentItem, CustomDomainItem, BlockedDomainItem, CustomMailboxItem, InboxMessageItem } from "theme.slint";
+import { Theme, FocusBridge, AccountItem, RotationLogItem, LogLineItem, CatalogItem, BuiltInSubagentItem, CustomDomainItem, BlockedDomainItem } from "theme.slint";
 import { Card, Badge, Icon, ActionButton, TopNavItem, QuotaBar, TextField, PopoverDismissArea, TitlebarButton, ResizeHandle } from "components.slint";
 import { AccountsView } from "views/accounts.slint";
 import { RotationView } from "views/rotation.slint";
@@ -14,7 +14,7 @@ import { CatalogDetailModal } from "dialogs/catalog_detail_modal.slint";
 import { DeleteConfirmModal, PromptModal } from "dialogs/confirm_prompt_modals.slint";
 import { DomainManagerModal } from "dialogs/domain_modal.slint";
 
-export { AccountItem, RotationLogItem, LogLineItem, CustomDomainItem, BlockedDomainItem, CustomMailboxItem, InboxMessageItem }
+export { AccountItem, RotationLogItem, LogLineItem, CustomDomainItem, BlockedDomainItem }
 
 export component AppWindow inherits Window {
     title: "ZCode Rotator";
@@ -92,7 +92,7 @@ export component AppWindow inherits Window {
     in property <int> domain-summary-kind: 0; // 0 = tmailgo, 1 = domain sendiri aktif, 2 = peringatan / jeda
     in property <int> blocked-domain-count: 0;
     in-out property <bool> domain-modal-open: false;
-    in-out property <int> domain-modal-tab: 0; // 0 = Domain, 1 = Kotak Masuk, 2 = Koneksi, 3 = Diblokir
+    in-out property <int> domain-modal-tab: 0; // 0 = Domain, 1 = Koneksi, 2 = Diblokir
     in property <int> domain-mode: 0;          // 0 = CustomFirst, 1 = CustomOnly, 2 = Combined, 3 = TmailOnly
     in-out property <string> domain-input: "";
     in property <[CustomDomainItem]> custom-domains;
@@ -112,18 +112,6 @@ export component AppWindow inherits Window {
     in property <string> worker-status-text: "";
     in property <int> worker-status-kind: 0;
     in-out property <bool> worker-guide-open: false;
-    in-out property <string> mb-username: "";
-    in-out property <string> mb-selected-domain: "";
-    in-out property <string> mb-password: "";
-    in-out property <bool> mb-domain-dropdown-open: false;
-    in property <bool> mb-creating: false;
-    in property <string> mb-active-email: "";
-    in property <string> mb-active-password: "";
-    in property <string> mb-active-source: "";
-    in property <[CustomMailboxItem]> saved-mailboxes;
-    in property <[InboxMessageItem]> inbox-messages;
-    in property <bool> inbox-loading: false;
-    in property <string> inbox-status-text: "";
 
     // ---- Log Aktivitas ----
     in property <[LogLineItem]> live-logs;
@@ -224,12 +212,6 @@ export component AppWindow inherits Window {
     callback domain-export-worker();
     callback domain-copy-worker-code();
     callback domain-refresh();
-    callback mb-generate-password();
-    callback mb-create-custom(string, string, string);
-    callback mb-quick-random(string);
-    callback mb-select-saved(string);
-    callback mb-remove-saved(string);
-    callback mb-refresh-inbox();
     callback copy-text(string, string);
 
     callback clear-logs();
@@ -826,18 +808,6 @@ export component AppWindow inherits Window {
         worker-status-text: root.worker-status-text;
         worker-status-kind: root.worker-status-kind;
         worker-guide-open <=> root.worker-guide-open;
-        mb-username <=> root.mb-username;
-        mb-selected-domain <=> root.mb-selected-domain;
-        mb-password <=> root.mb-password;
-        mb-domain-dropdown-open <=> root.mb-domain-dropdown-open;
-        mb-creating: root.mb-creating;
-        mb-active-email: root.mb-active-email;
-        mb-active-password: root.mb-active-password;
-        mb-active-source: root.mb-active-source;
-        saved-mailboxes: root.saved-mailboxes;
-        inbox-messages: root.inbox-messages;
-        inbox-loading: root.inbox-loading;
-        inbox-status-text: root.inbox-status-text;
         domain-add(v) => { root.domain-add(v); }
         domain-remove(d) => { root.domain-remove(d); }
         domain-set-mode(m) => { root.domain-set-mode(m); }
@@ -849,12 +819,6 @@ export component AppWindow inherits Window {
         domain-export-worker => { root.domain-export-worker(); }
         domain-copy-worker-code => { root.domain-copy-worker-code(); }
         domain-refresh => { root.domain-refresh(); }
-        mb-generate-password => { root.mb-generate-password(); }
-        mb-create-custom(u, d, p) => { root.mb-create-custom(u, d, p); }
-        mb-quick-random(d) => { root.mb-quick-random(d); }
-        mb-select-saved(e) => { root.mb-select-saved(e); }
-        mb-remove-saved(e) => { root.mb-remove-saved(e); }
-        mb-refresh-inbox => { root.mb-refresh-inbox(); }
         copy-text(lbl, v) => { root.copy-text(lbl, v); }
     }
 
