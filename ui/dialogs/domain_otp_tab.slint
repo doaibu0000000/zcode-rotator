@@ -54,7 +54,7 @@ export component DomainOtpTab inherits Rectangle {
                 alignment: space-between;
 
                 Text {
-                    text: "Atur Server Tmail (Cloudflare) atau Inbox IMAP dulu agar email sementara ini menerima OTP otomatis.";
+                    text: "Hubungkan penerima email dulu agar kode OTP bisa masuk ke sini otomatis.";
                     color: Theme.amber;
                     font-size: 11.5px;
                     font-weight: 500;
@@ -64,7 +64,7 @@ export component DomainOtpTab inherits Rectangle {
                 }
 
                 ActionButton {
-                    text: "Atur Server";
+                    text: "Hubungkan";
                     compact: true;
                     variant: "accent-soft";
                     clicked => { root.goto-server-setup(); }
@@ -72,7 +72,7 @@ export component DomainOtpTab inherits Rectangle {
             }
         }
 
-        // Form Buat Email Sementara (identik https://tmailgo.com/login?signup=true)
+        // Form 1 Baris Sederhana: Buat Email Baru
         Rectangle {
             border-radius: Theme.radius-md;
             background: #232326;
@@ -81,19 +81,19 @@ export component DomainOtpTab inherits Rectangle {
 
             VerticalLayout {
                 padding: 12px;
-                spacing: 9px;
+                spacing: 7px;
 
-                // Baris 1: username @ [dropdown domain]
                 HorizontalLayout {
                     spacing: 8px;
 
                     TextField {
                         horizontal-stretch: 1;
-                        placeholder: "username (kosong = acak)";
+                        placeholder: "nama bebas (boleh kosong)";
                         text <=> root.mb-username;
                         clearable: true;
                         accepted(_) => {
-                            root.create-custom(root.mb-username, root.mb-selected-domain, root.mb-password);
+                            root.mb-domain-dropdown-open = false;
+                            root.create-custom(root.mb-username, root.mb-selected-domain, "");
                         }
                     }
 
@@ -107,9 +107,9 @@ export component DomainOtpTab inherits Rectangle {
                         }
                     }
 
-                    // Pemilih Domain bergaya dropdown tmailgo.com
+                    // Pemilih Domain
                     Rectangle {
-                        width: 186px;
+                        width: 162px;
                         height: 36px;
                         border-radius: Theme.radius-sm;
                         background: Theme.bg-input;
@@ -126,14 +126,14 @@ export component DomainOtpTab inherits Rectangle {
                         }
 
                         HorizontalLayout {
-                            padding-left: 11px;
-                            padding-right: 9px;
+                            padding-left: 10px;
+                            padding-right: 8px;
                             spacing: 6px;
                             alignment: space-between;
 
                             Text {
                                 text: root.mb-selected-domain != "" ? root.mb-selected-domain :
-                                    (root.custom-domains.length > 0 ? root.custom-domains[0].domain : "Belum ada domain");
+                                    (root.custom-domains.length > 0 ? root.custom-domains[0].domain : "Pilih domain");
                                 color: root.custom-domains.length > 0 ? Theme.text-primary : Theme.text-muted;
                                 font-size: 12.5px;
                                 font-weight: 600;
@@ -152,39 +152,21 @@ export component DomainOtpTab inherits Rectangle {
                             }
                         }
                     }
-                }
-
-                // Baris 2: Password + Acak PW + Buat Email + Acak 1-Klik
-                HorizontalLayout {
-                    spacing: 8px;
-
-                    TextField {
-                        horizontal-stretch: 1;
-                        placeholder: "Password mailbox (otomatis kuat jika kosong)";
-                        text <=> root.mb-password;
-                        clearable: true;
-                    }
 
                     ActionButton {
-                        text: "PW Kuat";
-                        icon: "key";
-                        compact: false;
-                        variant: "secondary";
-                        clicked => { root.generate-password(); }
-                    }
-
-                    ActionButton {
-                        text: root.mb-creating ? "Membuat..." : "Buat Email";
+                        width: 82px;
+                        text: root.mb-creating ? "..." : "Buat";
                         icon: "plus";
                         variant: "primary";
                         enabled: !root.mb-creating && root.custom-domains.length > 0;
                         clicked => {
                             root.mb-domain-dropdown-open = false;
-                            root.create-custom(root.mb-username, root.mb-selected-domain, root.mb-password);
+                            root.create-custom(root.mb-username, root.mb-selected-domain, "");
                         }
                     }
 
                     ActionButton {
+                        width: 74px;
                         text: "Acak";
                         icon: "sparkles";
                         variant: "accent-soft";
@@ -195,10 +177,16 @@ export component DomainOtpTab inherits Rectangle {
                         }
                     }
                 }
+
+                Text {
+                    text: "Kosongkan nama lalu klik Acak untuk membuat alamat email otomatis.";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                }
             }
         }
 
-        // Kartu Email Aktif + Aksi Salin & Refresh Inbox
+        // Kartu Email Aktif + Aksi Salin & Cek Pesan
         if root.mb-active-email != "": Rectangle {
             border-radius: Theme.radius-md;
             background: #1B3538;
@@ -206,44 +194,21 @@ export component DomainOtpTab inherits Rectangle {
             border-color: Theme.accent-border;
 
             HorizontalLayout {
-                padding-top: 8px;
-                padding-bottom: 8px;
+                padding-top: 9px;
+                padding-bottom: 9px;
                 padding-left: 12px;
                 padding-right: 10px;
                 spacing: 8px;
                 alignment: space-between;
 
-                VerticalLayout {
+                Text {
+                    text: root.mb-active-email;
+                    color: #FFFFFF;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
                     horizontal-stretch: 1;
-                    spacing: 2px;
-                    alignment: center;
-
-                    HorizontalLayout {
-                        spacing: 7px;
-                        alignment: start;
-
-                        Text {
-                            text: root.mb-active-email;
-                            color: #FFFFFF;
-                            font-size: 13px;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-
-                        if root.mb-active-source != "": Badge {
-                            text: root.mb-active-source;
-                            fg: #5EEBF4;
-                            bg: #00C1CD2E;
-                        }
-                    }
-
-                    if root.mb-active-password != "": Text {
-                        text: "Password: " + root.mb-active-password;
-                        color: #A8DFE4;
-                        font-size: 11px;
-                        overflow: elide;
-                    }
+                    overflow: elide;
                 }
 
                 HorizontalLayout {
@@ -251,7 +216,7 @@ export component DomainOtpTab inherits Rectangle {
                     alignment: end;
 
                     ActionButton {
-                        text: "Email";
+                        text: "Salin Email";
                         icon: "copy";
                         compact: true;
                         variant: "secondary";
@@ -259,15 +224,15 @@ export component DomainOtpTab inherits Rectangle {
                     }
 
                     if root.mb-active-password != "": ActionButton {
-                        text: "PW";
+                        text: "Sandi";
                         icon: "key";
                         compact: true;
-                        variant: "secondary";
-                        clicked => { root.copy-text("Password", root.mb-active-password); }
+                        variant: "ghost";
+                        clicked => { root.copy-text("Sandi", root.mb-active-password); }
                     }
 
                     ActionButton {
-                        text: root.inbox-loading ? "Cek..." : "Cek Inbox";
+                        text: root.inbox-loading ? "Mengecek..." : "Cek Pesan";
                         icon: "refresh";
                         compact: true;
                         variant: "primary";
@@ -304,7 +269,7 @@ export component DomainOtpTab inherits Rectangle {
                             padding-right: 10px;
                             alignment: space-between;
                             Text {
-                                text: "Email Tersimpan";
+                                text: "Daftar Email";
                                 color: Theme.text-muted;
                                 font-size: 11px;
                                 font-weight: 600;
@@ -390,7 +355,7 @@ export component DomainOtpTab inherits Rectangle {
                             alignment: space-between;
 
                             Text {
-                                text: "Inbox & Kode OTP Otomatis";
+                                text: "Pesan Masuk";
                                 color: Theme.text-muted;
                                 font-size: 11px;
                                 font-weight: 600;
@@ -414,7 +379,7 @@ export component DomainOtpTab inherits Rectangle {
                         spacing: 6px;
 
                         Text {
-                            text: root.mb-active-email == "" ? "Buat atau pilih alamat email di atas" : "Menunggu email verifikasi / OTP masuk...";
+                            text: root.mb-active-email == "" ? "Buat atau pilih email di atas" : "Belum ada pesan masuk";
                             color: Theme.text-primary;
                             font-size: 12.5px;
                             font-weight: 600;
@@ -422,7 +387,7 @@ export component DomainOtpTab inherits Rectangle {
                         }
 
                         Text {
-                            text: "Kode OTP 4–8 digit & link verifikasi akan langsung diekstrak otomatis dengan tombol Salin 1-klik.";
+                            text: "Kirim kode OTP ke email di atas, lalu klik Cek Pesan. Kode & link akan muncul otomatis di sini.";
                             color: Theme.text-muted;
                             font-size: 11.5px;
                             horizontal-alignment: center;
@@ -491,7 +456,7 @@ export component DomainOtpTab inherits Rectangle {
                                             alignment: center;
 
                                             Text {
-                                                text: "OTP: " + msg.otp-code;
+                                                text: "Kode: " + msg.otp-code;
                                                 color: Theme.emerald;
                                                 font-size: 12px;
                                                 font-weight: 700;
@@ -541,9 +506,9 @@ export component DomainOtpTab inherits Rectangle {
     }
 
     if root.mb-domain-dropdown-open: Rectangle {
-        x: parent.width - 218px;
-        y: root.receiver-ready ? 64px : 118px;
-        width: 186px;
+        x: parent.width - 366px;
+        y: root.receiver-ready ? 66px : 116px;
+        width: 162px;
         height: Math.min(180px, Math.max(44px, root.custom-domains.length * 36px + 8px));
         border-radius: Theme.radius-md;
         background: #222225;
