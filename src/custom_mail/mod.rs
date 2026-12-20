@@ -643,7 +643,8 @@ where
 }
 
 /// Pilih domain sendiri berikutnya secara round-robin dari domain yang TIDAK sedang diblokir,
-/// dengan memprioritaskan domain yang sudah siap (melewati domain yang diketahui belum terhubung MX).
+/// dengan memprioritaskan domain yang siap MX & mendapat Start Plan (otomatis melewati domain
+/// yang belum terhubung MX atau terbukti berulang kali tidak diberi Start Plan oleh server ZCode).
 pub fn pick_next_custom_domain(blocked: &[String]) -> Option<String> {
     static RR: AtomicUsize = AtomicUsize::new(0);
     let cfg = load_config();
@@ -652,6 +653,7 @@ pub fn pick_next_custom_domain(blocked: &[String]) -> Option<String> {
     }
     let avail = select_domain_candidates(&cfg.domains, blocked, |d| {
         cached_mx_result(d).map(|r| !r.ok).unwrap_or(false)
+            || crate::cmds_buat::is_domain_known_no_plan(d)
     });
     if avail.is_empty() {
         return None;

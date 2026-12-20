@@ -217,3 +217,73 @@ pub(crate) fn clear_blocked_mail_domains() {
     }
     notify_domain_changed();
 }
+
+// ---------------------------------------------------------------------------
+// Deteksi otomatis domain "Tanpa Plan" (mis. ekstensi .my.id yang tidak diberi
+// kuota Start Plan oleh server ZCode) agar putaran berikutnya otomatis
+// memprioritaskan domain sehat (seperti .com) dan tidak membuang slot IP.
+// ---------------------------------------------------------------------------
+
+fn no_plan_tracker() -> &'static std::sync::Mutex<std::collections::HashMap<String, (u32, u32)>> {
+    // domain -> (plan_ok_count, no_plan_streak)
+    static MAP: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (u32, u32)>>> =
+        std::sync::OnceLock::new();
+    MAP.get_or_init(|| {
+        let mut init: std::collections::HashMap<String, (u32, u32)> = std::collections::HashMap::new();
+        for name in store::list_account_names() {
+            let meta = store::load_account_meta_only(&name);
+            let email = meta
+                .get("customDomainMailbox")
+                .and_then(|v| v.get("email"))
+                .and_then(|v| v.as_str())
+                .or_else(|| meta.get("tmailMailbox").and_then(|v| v.get("email")).and_then(|v| v.as_str()))
+                .or_else(|| meta.get("displayName").and_then(|v| v.as_str()))
+                .unwrap_or("");
+            let Some(dom) = email.split('@').nth(1).map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let has_buckets = meta
+                .get("lastBuckets")
+                .and_then(|v| v.as_array())
+                .map(|a| !a.is_empty())
+                .unwrap_or(false);
+            let entry = init.entry(dom).or_insert((0, 0));
+            if has_buckets {
+                entry.0 += 1;
+            } else if meta.get("lastBalanceAt").is_some() {
+                entry.1 += 1;
+            }
+        }
+        std::sync::Mutex::new(init)
+    })
+}
+
+pub(crate) fn record_domain_plan_outcome(domain: &str, got_plan: bool) -> u32 {
+    let d = domain.trim().to_lowercase();
+    if d.is_empty() {
+        return 0;
+    }
+    let mut map = no_plan_tracker().lock().unwrap();
+    let entry = map.entry(d).or_insert((0, 0));
+    if got_plan {
+        entry.0 += 1;
+        entry.1 = 0;
+        0
+    } else {
+        entry.1 += 1;
+        entry.1
+    }
+}
+
+/// True bila domain ini terbukti >= 2x tidak mendapat kuota Start Plan dari server ZCode
+/// dan belum pernah 1x pun mendapat Start Plan (contoh: ekstensi `.my.id`).
+pub(crate) fn is_domain_known_no_plan(domain: &str) -> bool {
+    let d = domain.trim().to_lowercase();
+    if d.is_empty() {
+        return false;
+    }
+    let map = no_plan_tracker().lock().unwrap();
+    map.get(&d)
+        .map(|&(ok_cnt, no_plan_cnt)| ok_cnt == 0 && no_plan_cnt >= 2)
+        .unwrap_or(false)
+}
