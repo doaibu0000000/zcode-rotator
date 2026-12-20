@@ -617,18 +617,42 @@ pub fn is_custom_domain(domain: &str) -> bool {
         .any(|x| x.eq_ignore_ascii_case(&d))
 }
 
-/// Pilih domain sendiri berikutnya secara round-robin dari domain yang TIDAK sedang diblokir.
+pub(crate) fn select_domain_candidates<F>(
+    domains: &[String],
+    blocked: &[String],
+    is_known_unready: F,
+) -> Vec<String>
+where
+    F: Fn(&str) -> bool,
+{
+    let unblocked: Vec<String> = domains
+        .iter()
+        .filter(|d| !blocked.iter().any(|b| b.eq_ignore_ascii_case(d)))
+        .cloned()
+        .collect();
+    let ready: Vec<String> = unblocked
+        .iter()
+        .filter(|d| !is_known_unready(d))
+        .cloned()
+        .collect();
+    if !ready.is_empty() {
+        ready
+    } else {
+        unblocked
+    }
+}
+
+/// Pilih domain sendiri berikutnya secara round-robin dari domain yang TIDAK sedang diblokir,
+/// dengan memprioritaskan domain yang sudah siap (melewati domain yang diketahui belum terhubung MX).
 pub fn pick_next_custom_domain(blocked: &[String]) -> Option<String> {
     static RR: AtomicUsize = AtomicUsize::new(0);
     let cfg = load_config();
     if cfg.domains.is_empty() {
         return None;
     }
-    let avail: Vec<String> = cfg
-        .domains
-        .into_iter()
-        .filter(|d| !blocked.iter().any(|b| b.eq_ignore_ascii_case(d)))
-        .collect();
+    let avail = select_domain_candidates(&cfg.domains, blocked, |d| {
+        cached_mx_result(d).map(|r| !r.ok).unwrap_or(false)
+    });
     if avail.is_empty() {
         return None;
     }
@@ -769,5 +793,19 @@ mod tests {
 
         cfg.cf_worker_name = String::from("--");
         assert_eq!(cfg.cf_worker_name_or_default(), "zcode-tmail");
+    }
+
+    #[test]
+    fn skips_unconnected_domains_when_ready_domain_exists() {
+        let doms = vec![
+            String::from("lapakumah.com"),
+            String::from("alamsari.my.id"),
+        ];
+        let picked = select_domain_candidates(&doms, &[], |d| d == "alamsari.my.id");
+        assert_eq!(picked, vec![String::from("lapakumah.com")]);
+
+        // Jika semua belum terhubung, tetap kembalikan yang tidak diblokir sebagai fallback
+        let fallback = select_domain_candidates(&doms, &[String::from("lapakumah.com")], |_| true);
+        assert_eq!(fallback, vec![String::from("alamsari.my.id")]);
     }
 }
