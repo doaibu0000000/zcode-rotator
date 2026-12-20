@@ -28,6 +28,63 @@ pub struct WorkerDeployResult {
     pub worker_url: String,
 }
 
+#[derive(Clone, Debug)]
+pub struct CfZoneInfo {
+    pub zone_id: String,
+    pub domain: String,
+    pub status: String,
+    pub name_servers: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct DomainProvisionResult {
+    pub domain: String,
+    pub zone_id: String,
+    pub zone_status: String,
+    pub zone_created: bool,
+    pub name_servers: Vec<String>,
+    pub email_routing_ready: bool,
+    pub catch_all_ready: bool,
+    pub note: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct FullAutoSetupResult {
+    pub worker: WorkerDeployResult,
+    pub domains: Vec<DomainProvisionResult>,
+    pub nameservers: Vec<String>,
+}
+
+impl FullAutoSetupResult {
+    pub fn summary(&self) -> String {
+        let ready = self.domains.iter().filter(|d| d.catch_all_ready).count();
+        let pending = self
+            .domains
+            .iter()
+            .filter(|d| !d.zone_status.eq_ignore_ascii_case("active"))
+            .count();
+        if self.domains.is_empty() {
+            format!(
+                "Worker '{}' terdeploy di {} (KV siap). Tambah domain di tab Domain Sendiri untuk auto-setup.",
+                self.worker.worker_name, self.worker.worker_url
+            )
+        } else if pending == 0 && ready == self.domains.len() {
+            format!(
+                "Worker aktif ({}) · Semua {}/{} domain siap Catch-All otomatis!",
+                self.worker.worker_url, ready, self.domains.len()
+            )
+        } else {
+            format!(
+                "Worker aktif ({}) · {}/{} domain Catch-All siap, {} menunggu ganti Nameserver di Rumahweb.",
+                self.worker.worker_url,
+                ready,
+                self.domains.len(),
+                pending
+            )
+        }
+    }
+}
+
 pub(crate) fn format_cf_error(status: u16, json_opt: Option<&Value>, raw_text: &str) -> String {
     if let Some(j) = json_opt {
         if let Some(errs) = j.get("errors").and_then(|v| v.as_array()) {
@@ -387,6 +444,265 @@ pub async fn provision_worker_one_click(
     })
 }
 
+pub(crate) fn parse_zone_object(z: &Value) -> Option<CfZoneInfo> {
+    let zone_id = z.get("id").and_then(|v| v.as_str())?.trim().to_string();
+    let domain = z
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    if zone_id.is_empty() || domain.is_empty() {
+        return None;
+    }
+    let status = z
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("pending")
+        .trim()
+        .to_lowercase();
+    let name_servers: Vec<String> = z
+        .get("name_servers")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str())
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(CfZoneInfo {
+        zone_id,
+        domain,
+        status,
+        name_servers,
+    })
+}
+
+pub(crate) fn build_catch_all_rule_payload(worker_name: &str) -> Value {
+    json!({
+        "actions": [{ "type": "worker", "value": [worker_name] }],
+        "enabled": true,
+        "matchers": [{ "type": "all" }],
+        "name": "ZCode Rotator Catch-All"
+    })
+}
+
+/// Cari Zone domain di Cloudflare; bila belum ada, buat otomatis (Full DNS, Free plan).
+pub async fn ensure_zone(
+    token: &str,
+    account_id: &str,
+    domain: &str,
+) -> Result<(CfZoneInfo, bool), String> {
+    let dom = super::normalize_domain(domain)
+        .ok_or_else(|| format!("Domain '{}' tidak valid.", domain))?;
+    let list_path = format!("/zones?name={}&account.id={}", dom, account_id);
+    if let Ok(listed) = cf_request(token, Method::GET, &list_path, None, None, 12_000).await {
+        if let Some(arr) = listed.get("result").and_then(|r| r.as_array()) {
+            for z in arr {
+                if let Some(info) = parse_zone_object(z) {
+                    if info.domain.eq_ignore_ascii_case(&dom) {
+                        return Ok((info, false));
+                    }
+                }
+            }
+        }
+    }
+
+    let created = cf_request(
+        token,
+        Method::POST,
+        "/zones",
+        Some(
+            json!({
+                "name": dom,
+                "account": { "id": account_id },
+                "type": "full"
+            })
+            .to_string(),
+        ),
+        None,
+        15_000,
+    )
+    .await
+    .map_err(|e| format!("Gagal menambahkan domain '{}' ke Cloudflare (butuh izin Zone:Edit): {}", dom, e))?;
+
+    let info = created
+        .get("result")
+        .and_then(parse_zone_object)
+        .ok_or_else(|| format!("Cloudflare tidak mengembalikan info Zone untuk '{}'.", dom))?;
+    Ok((info, true))
+}
+
+/// Picu Cloudflare untuk segera mengecek ulang propagasi Nameserver domain yang masih `pending`.
+pub async fn trigger_zone_activation_check(token: &str, zone_id: &str) {
+    let path = format!("/zones/{}/activation_check", zone_id);
+    let _ = cf_request(token, Method::PUT, &path, Some(String::from("{}")), None, 10_000).await;
+}
+
+/// Aktifkan Email Routing + pasang DNS MX (`route1/2/3.mx.cloudflare.net`) + Catch-All -> Worker.
+pub async fn enable_email_routing_catch_all(
+    token: &str,
+    zone_id: &str,
+    worker_name: &str,
+) -> Result<(bool, bool), String> {
+    // 1) Pasang DNS MX & SPF Email Routing otomatis
+    let dns_path = format!("/zones/{}/email/routing/dns", zone_id);
+    let dns_ok = cf_request(token, Method::POST, &dns_path, Some(String::from("{}")), None, 12_000)
+        .await
+        .is_ok();
+
+    // 2) Aktifkan layanan Email Routing pada zone
+    let en_path = format!("/zones/{}/email/routing/enable", zone_id);
+    let en_res = cf_request(token, Method::POST, &en_path, Some(String::from("{}")), None, 12_000)
+        .await;
+    let routing_ok = dns_ok || en_res.is_ok();
+
+    // 3) Arahkan Catch-All (*@domain) langsung ke Worker Tmail
+    let ca_path = format!("/zones/{}/email/routing/rules/catch_all", zone_id);
+    let ca_payload = build_catch_all_rule_payload(worker_name).to_string();
+    match cf_request(token, Method::PUT, &ca_path, Some(ca_payload), None, 12_000).await {
+        Ok(_) => Ok((routing_ok || true, true)),
+        Err(e) => {
+            if let Err(en_err) = en_res {
+                Err(format!("Email Routing belum aktif ({}; {})", en_err, e))
+            } else {
+                Err(format!("Gagal mengatur aturan Catch-All ke Worker '{}': {}", worker_name, e))
+            }
+        }
+    }
+}
+
+/// Auto-setup satu domain di Cloudflare menggunakan Account ID & nama Worker yang sudah diketahui.
+pub async fn provision_domain_with_account(
+    token: &str,
+    account_id: &str,
+    worker_name: &str,
+    domain: &str,
+) -> Result<DomainProvisionResult, String> {
+    let (zone, zone_created) = ensure_zone(token, account_id, domain).await?;
+    if !zone.name_servers.is_empty() {
+        let _ = update_cf_cache(Some(account_id), None, Some(&zone.name_servers));
+    }
+
+    if !zone.status.eq_ignore_ascii_case("active") {
+        trigger_zone_activation_check(token, &zone.zone_id).await;
+    }
+
+    let (email_routing_ready, catch_all_ready, note) =
+        match enable_email_routing_catch_all(token, &zone.zone_id, worker_name).await {
+            Ok((er, ca)) => {
+                let n = if zone.status.eq_ignore_ascii_case("active") {
+                    format!("Aktif & Catch-All -> {}", worker_name)
+                } else {
+                    format!(
+                        "Catch-All disiapkan; tempel 2 Nameserver ({}) di Rumahweb",
+                        zone.name_servers.join(", ")
+                    )
+                };
+                (er, ca, n)
+            }
+            Err(err_msg) => {
+                let n = if !zone.status.eq_ignore_ascii_case("active") {
+                    format!(
+                        "Menunggu ganti Nameserver di Rumahweb ({}) lalu klik Cek MX",
+                        zone.name_servers.join(", ")
+                    )
+                } else {
+                    err_msg
+                };
+                (false, false, n)
+            }
+        };
+
+    // Sinkronkan domain ke Worker live bila URL Worker sudah tersimpan
+    let cfg = super::load_config();
+    if cfg.worker_ready() {
+        let _ = super::worker_api::sync_domains_to_worker(
+            &cfg.worker_url,
+            &cfg.worker_api_key,
+            std::slice::from_ref(&zone.domain),
+        )
+        .await;
+    }
+
+    Ok(DomainProvisionResult {
+        domain: zone.domain,
+        zone_id: zone.zone_id,
+        zone_status: zone.status,
+        zone_created,
+        name_servers: zone.name_servers,
+        email_routing_ready,
+        catch_all_ready,
+        note,
+    })
+}
+
+/// Auto-setup 1 domain memakai `cf_api_token` tersimpan (dipanggil otomatis saat `+ Tambah` domain).
+pub async fn provision_single_domain_auto(domain: &str) -> Result<DomainProvisionResult, String> {
+    let cfg = super::load_config();
+    if !cfg.cf_ready() {
+        return Err(String::from("Cloudflare API Token belum diatur."));
+    }
+    let account_id = if !cfg.cf_account_id.trim().is_empty() {
+        cfg.cf_account_id.clone()
+    } else {
+        let acc = verify_and_get_account(&cfg.cf_api_token).await?;
+        let _ = update_cf_cache(Some(&acc.account_id), None, None);
+        acc.account_id
+    };
+    let wname = cfg.cf_worker_name_or_default();
+    provision_domain_with_account(&cfg.cf_api_token, &account_id, &wname, domain).await
+}
+
+/// Alur penuh 1-klik: deploy/update Worker + KV + daftarkan & nyalakan Email Routing Catch-All untuk semua domain!
+pub async fn provision_all_domains_one_click(
+    token: &str,
+    worker_name: &str,
+    domains: &[String],
+    worker_api_key: &str,
+) -> Result<FullAutoSetupResult, String> {
+    let worker = provision_worker_one_click(token, worker_name, domains, worker_api_key).await?;
+    let mut results = Vec::new();
+    let mut nameservers: Vec<String> = super::load_config().cf_nameservers;
+
+    for dom in domains {
+        match provision_domain_with_account(token, &worker.account_id, &worker.worker_name, dom)
+            .await
+        {
+            Ok(r) => {
+                if !r.name_servers.is_empty() {
+                    nameservers = r.name_servers.clone();
+                }
+                results.push(r);
+            }
+            Err(e) => {
+                results.push(DomainProvisionResult {
+                    domain: dom.clone(),
+                    zone_id: String::new(),
+                    zone_status: String::from("error"),
+                    zone_created: false,
+                    name_servers: Vec::new(),
+                    email_routing_ready: false,
+                    catch_all_ready: false,
+                    note: e,
+                });
+            }
+        }
+    }
+
+    if !nameservers.is_empty() {
+        let _ = update_cf_cache(Some(&worker.account_id), None, Some(&nameservers));
+    }
+
+    Ok(FullAutoSetupResult {
+        worker,
+        domains: results,
+        nameservers,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,5 +749,28 @@ mod tests {
             format_cf_error(403, Some(&err), ""),
             "[10000] Authentication error"
         );
+    }
+
+    #[test]
+    fn parses_zone_and_builds_catch_all_worker_rule() {
+        let z = json!({
+            "id": "b576c2e6cd3f34d50b47c8cfad72b58e",
+            "name": "lapakumah.com",
+            "status": "active",
+            "name_servers": ["carla.ns.cloudflare.com", "neil.ns.cloudflare.com"]
+        });
+        let parsed = parse_zone_object(&z).unwrap();
+        assert_eq!(parsed.domain, "lapakumah.com");
+        assert_eq!(parsed.status, "active");
+        assert_eq!(
+            parsed.name_servers,
+            vec!["carla.ns.cloudflare.com", "neil.ns.cloudflare.com"]
+        );
+
+        let rule = build_catch_all_rule_payload("zcode-tmail");
+        assert_eq!(rule["enabled"], json!(true));
+        assert_eq!(rule["actions"][0]["type"], json!("worker"));
+        assert_eq!(rule["actions"][0]["value"][0], json!("zcode-tmail"));
+        assert_eq!(rule["matchers"][0]["type"], json!("all"));
     }
 }
