@@ -1724,6 +1724,49 @@ pub fn pick_import_file_dialog(_title: &str) -> Option<PathBuf> {
     None
 }
 
+/// Salin teks UTF-8 ke clipboard Windows tanpa memunculkan jendela console (`clip.exe`).
+#[cfg(windows)]
+#[allow(dead_code)]
+pub fn copy_to_clipboard(text: &str) -> bool {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let Ok(mut child) = Command::new("clip")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(text.as_bytes());
+    }
+    child.wait().map(|s| s.success()).unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+#[allow(dead_code)]
+pub fn copy_to_clipboard(_text: &str) -> bool {
+    false
+}
+
+/// Buka folder di Windows File Explorer.
+#[cfg(windows)]
+#[allow(dead_code)]
+pub fn open_folder_in_explorer(path: &std::path::Path) -> bool {
+    use std::process::Command;
+    Command::new("explorer.exe").arg(path).spawn().is_ok()
+}
+
+#[cfg(not(windows))]
+#[allow(dead_code)]
+pub fn open_folder_in_explorer(_path: &std::path::Path) -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
