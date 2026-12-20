@@ -268,6 +268,7 @@ pub fn add_manual_entries(new: &[String]) -> AResult<(usize, usize)> {
 
 /// Hapus entri ke-`idx` (1-based) dari daftar Webshare. Return entri yang
 /// dihapus; None bila nomor tidak valid.
+#[allow(dead_code)]
 pub fn remove_manual_index(idx: usize) -> AResult<Option<String>> {
     let mut list = manual_entries_any();
     if idx == 0 || idx > list.len() {

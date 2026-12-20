@@ -5,7 +5,6 @@
 use crate::cmds_basic;
 use crate::cmds_buat;
 use crate::cmds_login;
-use crate::cmds_referral;
 use crate::logging::{self, outln};
 use crate::rotasi;
 use crate::store::{self, AppError};
