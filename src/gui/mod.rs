@@ -200,6 +200,7 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
         let _guard = rt.enter();
         zproc::start_keep_alive();
         rt.spawn(cmds_basic::prewarm_balances());
+        rt.spawn(custom_mail::cf_api::auto_upgrade_worker_if_outdated());
     }
 
     let app = match AppWindow::new() {
