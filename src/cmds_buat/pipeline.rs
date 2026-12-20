@@ -482,7 +482,11 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
             break;
         }
         let elapsed = logging::now_ms() - t0;
-        let jeda_mail: i64 = if mail_source == flows::MailSource::CustomImap {
+        let is_custom_mail = matches!(
+            mail_source,
+            flows::MailSource::CustomImap | flows::MailSource::CustomWorker
+        );
+        let jeda_mail: i64 = if is_custom_mail {
             if said_submit { 2_500 } else { 5_000 }
         } else if said_submit {
             if elapsed < 80 { 80 } else { 120 }
@@ -490,8 +494,9 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
             5000
         };
         let inflight = mail_inflight.load(std::sync::atomic::Ordering::Relaxed);
-        let can_poll = if mail_source == flows::MailSource::CustomImap {
-            inflight == 0
+        let ready_first_poll = !is_custom_mail || elapsed >= 3_000;
+        let can_poll = if is_custom_mail {
+            ready_first_poll && inflight == 0
         } else {
             inflight == 0 || (inflight == 1 && logging::now_ms() - last_mail_poll >= 320)
         };
@@ -526,10 +531,22 @@ pub(super) async fn signup_phase(f: &BuatFlags, _seq: usize, tag: &str, mut dev:
                 ));
             }
         }
-        if said_sent
-            && resend_count < 3
-            && logging::now_ms() - t0 > match resend_count { 0 => 6_500, 1 => 22_000, _ => 50_000 }
-        {
+        let resend_threshold = if is_custom_mail {
+            // SMTP domain sendiri (Cloudflare Email Routing / IMAP) umumnya tiba 8–16 dtk;
+            // jangan resend di 6,5 dtk karena justru mematikan token email pertama sebelum sampai.
+            match resend_count {
+                0 => 22_000,
+                1 => 50_000,
+                _ => 90_000,
+            }
+        } else {
+            match resend_count {
+                0 => 6_500,
+                1 => 22_000,
+                _ => 50_000,
+            }
+        };
+        if said_sent && resend_count < 3 && logging::now_ms() - t0 > resend_threshold {
             resend_count += 1;
             let email2 = email.clone();
             let username2 = username.clone();
@@ -651,7 +668,15 @@ pub(super) async fn finalize_phase(f: &BuatFlags, w: SignupWork, auto_switch: bo
                     (poll_until - logging::now_ms()) / 1000
                 ));
             }
-            zproc::sleep_ms(if w.mail_source == flows::MailSource::CustomImap { 2_000 } else { 350 }).await;
+            zproc::sleep_ms(if matches!(
+                w.mail_source,
+                flows::MailSource::CustomImap | flows::MailSource::CustomWorker
+            ) {
+                2_000
+            } else {
+                350
+            })
+            .await;
             for (l, _subj) in flows::list_verify_links(w.mail_source, &email, &w.mail_token).await.into_iter().rev() {
                 let tok = flows::parse_verify_link(&l).map(|p| p.token).unwrap_or_default();
                 if !tok.is_empty() && !tried.contains(&tok) {
