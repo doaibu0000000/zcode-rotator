@@ -1,10 +1,58 @@
-// ui/dialogs/domain_modal.slint — Modal Kelola Domain Sendiri, Inbox IMAP & Jeda Blokir 1 Minggu
+// ui/dialogs/domain_modal.slint — Modal Kelola Domain Email, Koneksi & Jeda Blokir
 
 import { ListView } from "std-widgets.slint";
 import { Theme, FocusBridge, CustomDomainItem, BlockedDomainItem } from "../theme.slint";
-import { Card, Badge, Icon, ActionButton, TextField } from "../components.slint";
+import { Card, Icon, ActionButton, TextField } from "../components.slint";
 import { DomainWorkerTab } from "domain_worker_tab.slint";
 import { DomainDetailPanel } from "domain_detail_panel.slint";
+
+component NsCopyChip inherits Rectangle {
+    in property <string> value;
+    callback clicked();
+
+    height: 26px;
+    horizontal-stretch: 1;
+    border-radius: 5px;
+    background: ta.pressed ? #242428 : (ta.has-hover ? #333338 : #29292D);
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.border-strong : Theme.border-subtle;
+    animate background { duration: 100ms; }
+    animate border-color { duration: 100ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            FocusBridge.clear-seq += 1;
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: space-between;
+
+        Text {
+            text: root.value;
+            color: ta.has-hover ? #FFFFFF : Theme.text-primary;
+            font-size: 11.5px;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                name: "copy";
+                size: 12px;
+                color: ta.has-hover ? Theme.accent : Theme.text-muted;
+            }
+        }
+    }
+}
 
 export component DomainManagerModal inherits Rectangle {
     in-out property <bool> domain-modal-open: false;
@@ -67,8 +115,8 @@ export component DomainManagerModal inherits Rectangle {
     }
 
     Card {
-        width: Math.min(680px, parent.width - 28px);
-        height: Math.min(540px, parent.height - 20px);
+        width: Math.min(660px, parent.width - 28px);
+        height: Math.min(508px, parent.height - 24px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         bg: Theme.bg-modal;
@@ -84,100 +132,100 @@ export component DomainManagerModal inherits Rectangle {
         VerticalLayout {
             spacing: 0px;
 
-            // Header Modal (bersih tanpa kotak ikon dekoratif, hierarki tipografi tegas)
+            // Header Modal (ringkas 1 baris — tanpa subtitle berulang)
             HorizontalLayout {
                 padding-left: 20px;
-                padding-right: 14px;
-                padding-top: 16px;
-                padding-bottom: 14px;
-                spacing: 12px;
+                padding-right: 12px;
+                padding-top: 14px;
+                padding-bottom: 10px;
+                spacing: 10px;
                 alignment: space-between;
 
                 HorizontalLayout {
                     alignment: start;
-                    spacing: 10px;
+                    spacing: 9px;
                     horizontal-stretch: 1;
 
                     VerticalLayout {
                         alignment: center;
                         Icon {
                             name: "globe";
-                            size: 18px;
-                            color: Theme.text-secondary;
+                            size: 16px;
+                            color: Theme.accent;
                         }
                     }
 
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 4px;
-                        horizontal-stretch: 1;
-
-                        Text {
-                            text: "Domain Email";
-                            color: Theme.text-primary;
-                            font-size: 16px;
-                            font-weight: 700;
-                        }
-
-                        Text {
-                            text: "Pakai domain Anda sendiri untuk membuat email dan menerima kode OTP otomatis.";
-                            color: Theme.text-muted;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
+                    Text {
+                        text: "Domain Email";
+                        color: Theme.text-primary;
+                        font-size: 15.5px;
+                        font-weight: 700;
+                        vertical-alignment: center;
                     }
                 }
 
-                VerticalLayout {
-                    alignment: start;
-                    ActionButton {
-                        width: 32px;
-                        height: 32px;
-                        icon: "x";
-                        compact: true;
-                        variant: "ghost";
-                        clicked => { root.domain-modal-open = false; }
-                    }
+                ActionButton {
+                    width: 28px;
+                    height: 28px;
+                    icon: "x";
+                    compact: true;
+                    variant: "ghost";
+                    clicked => { root.domain-modal-open = false; }
                 }
             }
 
-            // Sub-Tab Strip (underline tab bersih tanpa tumpukan kotak tombol)
+            // Sub-Tab Strip (underline tab bersih)
             Rectangle {
-                height: 38px;
+                height: 36px;
                 vertical-stretch: 0;
                 background: transparent;
 
                 HorizontalLayout {
                     padding-left: 20px;
                     padding-right: 20px;
-                    spacing: 18px;
+                    spacing: 20px;
                     alignment: start;
 
-                    // Tab 0: Domain Sendiri
+                    // Tab 0: Domain
                     Rectangle {
                         horizontal-stretch: 0;
                         vertical-stretch: 0;
 
                         HorizontalLayout {
-                            padding-left: 2px;
-                            padding-right: 2px;
+                            padding-left: 1px;
+                            padding-right: 1px;
                             spacing: 6px;
                             alignment: center;
 
                             Text {
                                 text: "Domain";
-                                color: root.domain-modal-tab == 0 ? Theme.text-primary : (tab0-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                color: root.domain-modal-tab == 0 ? Theme.text-primary : (tab0-ta.has-hover ? Theme.text-primary : Theme.text-muted);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 0 ? 600 : 500;
                                 vertical-alignment: center;
                             }
 
-                            Text {
-                                text: root.custom-domains.length + "";
-                                color: root.domain-modal-tab == 0 ? #5EEBF4 : Theme.text-muted;
-                                font-size: 11.5px;
-                                font-weight: 600;
-                                vertical-alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 18px;
+                                    min-width: 20px;
+                                    border-radius: 9px;
+                                    background: root.domain-modal-tab == 0 ? Theme.accent-soft : #343438;
+
+                                    HorizontalLayout {
+                                        padding-left: 6px;
+                                        padding-right: 6px;
+                                        alignment: center;
+                                        Text {
+                                            text: root.custom-domains.length + "";
+                                            color: root.domain-modal-tab == 0 ? #5EEBF4 : Theme.text-muted;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -204,14 +252,14 @@ export component DomainManagerModal inherits Rectangle {
                         vertical-stretch: 0;
 
                         HorizontalLayout {
-                            padding-left: 2px;
-                            padding-right: 2px;
+                            padding-left: 1px;
+                            padding-right: 1px;
                             spacing: 6px;
                             alignment: center;
 
                             Text {
                                 text: "Koneksi";
-                                color: root.domain-modal-tab == 1 ? Theme.text-primary : (tab-w-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                color: root.domain-modal-tab == 1 ? Theme.text-primary : (tab-w-ta.has-hover ? Theme.text-primary : Theme.text-muted);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 1 ? 600 : 500;
                                 vertical-alignment: center;
@@ -251,25 +299,40 @@ export component DomainManagerModal inherits Rectangle {
                         vertical-stretch: 0;
 
                         HorizontalLayout {
-                            padding-left: 2px;
-                            padding-right: 2px;
+                            padding-left: 1px;
+                            padding-right: 1px;
                             spacing: 6px;
                             alignment: center;
 
                             Text {
                                 text: "Diblokir";
-                                color: root.domain-modal-tab == 2 ? Theme.text-primary : (tab2-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                color: root.domain-modal-tab == 2 ? Theme.text-primary : (tab2-ta.has-hover ? Theme.text-primary : Theme.text-muted);
                                 font-size: 13px;
                                 font-weight: root.domain-modal-tab == 2 ? 600 : 500;
                                 vertical-alignment: center;
                             }
 
-                            Text {
-                                text: root.blocked-domains.length + "";
-                                color: root.blocked-domains.length > 0 ? Theme.amber : Theme.text-muted;
-                                font-size: 11.5px;
-                                font-weight: 600;
-                                vertical-alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 18px;
+                                    min-width: 20px;
+                                    border-radius: 9px;
+                                    background: root.blocked-domains.length > 0 ? Theme.amber-soft : #343438;
+
+                                    HorizontalLayout {
+                                        padding-left: 6px;
+                                        padding-right: 6px;
+                                        alignment: center;
+                                        Text {
+                                            text: root.blocked-domains.length + "";
+                                            color: root.blocked-domains.length > 0 ? Theme.amber : Theme.text-muted;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -326,7 +389,7 @@ export component DomainManagerModal inherits Rectangle {
                 copy-text(lbl, v) => { root.copy-text(lbl, v); }
             }
 
-            // ==================== TAB 0: DOMAIN SENDIRI ====================
+            // ==================== TAB 0: DOMAIN ====================
             if root.domain-modal-tab == 0 && !root.domain-detail-open: VerticalLayout {
                 vertical-stretch: 1;
                 padding-top: 16px;
@@ -335,12 +398,12 @@ export component DomainManagerModal inherits Rectangle {
                 padding-right: 20px;
                 spacing: 14px;
 
-                // Bagian 1: Mode Pemilihan Domain (segmented control terpadu)
+                // Bagian 1: Sumber Email (segmented control netral elegan)
                 VerticalLayout {
                     spacing: 6px;
 
                     Text {
-                        text: "Pilih sumber email";
+                        text: "Sumber email";
                         color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
@@ -349,7 +412,7 @@ export component DomainManagerModal inherits Rectangle {
                     Rectangle {
                         height: 34px;
                         border-radius: 7px;
-                        background: #1B1B1D;
+                        background: #1B1B1E;
                         border-width: 1px;
                         border-color: Theme.border-subtle;
                         clip: true;
@@ -369,9 +432,9 @@ export component DomainManagerModal inherits Rectangle {
 
                                 horizontal-stretch: 1;
                                 border-radius: 5px;
-                                background: self.is-selected ? #1B3538 : (seg-ta.has-hover ? #2A2A2E : transparent);
+                                background: self.is-selected ? #323237 : (seg-ta.has-hover ? #252529 : transparent);
                                 border-width: self.is-selected ? 1px : 0px;
-                                border-color: #00C1CD;
+                                border-color: #4A4A52;
                                 animate background { duration: 100ms; }
 
                                 seg-ta := TouchArea {
@@ -384,7 +447,7 @@ export component DomainManagerModal inherits Rectangle {
 
                                 Text {
                                     text: pair.label;
-                                    color: parent.is-selected ? #5EEBF4 : (seg-ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                                    color: parent.is-selected ? #FFFFFF : (seg-ta.has-hover ? Theme.text-primary : Theme.text-muted);
                                     font-size: 12.5px;
                                     font-weight: parent.is-selected ? 600 : 500;
                                     horizontal-alignment: center;
@@ -396,16 +459,16 @@ export component DomainManagerModal inherits Rectangle {
                     }
 
                     Text {
-                        text: (root.domain-mode == 0 || root.domain-mode == 1) ? "Hanya memakai domain Anda sendiri untuk membuat akun & menerima OTP." :
-                              root.domain-mode == 3 ? "Hanya memakai email otomatis gratis dari tmailgo.com." :
-                              "Mengacak otomatis antara domain Anda yang Sudah Terhubung di bawah dan tmailgo.com.";
+                        text: (root.domain-mode == 0 || root.domain-mode == 1) ? "Memakai domain Anda sendiri untuk membuat email dan menerima OTP." :
+                              root.domain-mode == 3 ? "Memakai email otomatis gratis dari tmailgo.com." :
+                              "Mengacak otomatis antara domain Anda yang terhubung dan tmailgo.com.";
                         color: Theme.text-muted;
-                        font-size: 12px;
+                        font-size: 11.5px;
                         wrap: word-wrap;
                     }
                 }
 
-                // Tampilan ringkas khusus saat memilih tmailgo.com (tidak perlu atur domain sendiri)
+                // Keadaan khusus saat memilih tmailgo.com
                 if root.domain-mode == 3: Rectangle {
                     vertical-stretch: 1;
                     border-radius: Theme.radius-md;
@@ -425,24 +488,24 @@ export component DomainManagerModal inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
                                 Rectangle {
-                                    width: 8px;
-                                    height: 8px;
+                                    width: 7px;
+                                    height: 7px;
                                     border-radius: 4px;
                                     background: Theme.emerald;
                                 }
                             }
 
                             Text {
-                                text: "Siap dipakai tanpa atur apa pun";
+                                text: "Siap dipakai tanpa pengaturan tambahan";
                                 color: Theme.emerald;
-                                font-size: 14px;
-                                font-weight: 700;
+                                font-size: 13.5px;
+                                font-weight: 600;
                                 vertical-alignment: center;
                             }
                         }
 
                         Text {
-                            text: "Akun baru dan kode verifikasi otomatis memakai layanan tmailgo.com.\nDomain milik Anda tetap tersimpan aman jika nanti ingin dipakai kembali.";
+                            text: "Email dan kode OTP otomatis memakai tmailgo.com.\nDomain milik Anda tetap tersimpan jika sewaktu-waktu dipakai lagi.";
                             color: Theme.text-muted;
                             font-size: 12px;
                             horizontal-alignment: center;
@@ -451,7 +514,7 @@ export component DomainManagerModal inherits Rectangle {
                     }
                 }
 
-                // Bagian 2: Input Tambah Domain (tampil di Domain Sendiri & Campur Acak)
+                // Bagian 2: Input Tambah Domain (fokus bersih: input + 1 tombol utama)
                 if root.domain-mode != 3: VerticalLayout {
                     spacing: 6px;
 
@@ -460,7 +523,7 @@ export component DomainManagerModal inherits Rectangle {
                         spacing: 8px;
 
                         Text {
-                            text: "Tambah domain Anda";
+                            text: "Tambah domain";
                             color: Theme.text-secondary;
                             font-size: 12px;
                             font-weight: 600;
@@ -468,9 +531,9 @@ export component DomainManagerModal inherits Rectangle {
                         }
 
                         Text {
-                            text: "Bisa lebih dari satu, pisahkan dengan spasi";
+                            text: "Pisahkan dengan spasi";
                             color: Theme.text-muted;
-                            font-size: 11.5px;
+                            font-size: 11px;
                             vertical-alignment: center;
                         }
                     }
@@ -496,21 +559,13 @@ export component DomainManagerModal inherits Rectangle {
                                 root.domain-add(root.domain-input);
                             }
                         }
-
-                        ActionButton {
-                            text: root.domain-mx-checking ? "Mengecek..." : "Cek Status";
-                            icon: "refresh";
-                            variant: "secondary";
-                            enabled: !root.domain-mx-checking && root.custom-domains.length > 0;
-                            clicked => { root.domain-check-mx(); }
-                        }
                     }
                 }
 
                 // Pemberitahuan bila penerima email belum terhubung
                 if root.domain-mode != 3 && root.custom-domains.length > 0 && !root.worker-configured: Rectangle {
                     border-radius: Theme.radius-sm;
-                    background: #2E251A;
+                    background: #2C2318;
                     border-width: 1px;
                     border-color: Theme.amber-border;
 
@@ -518,14 +573,14 @@ export component DomainManagerModal inherits Rectangle {
                         padding-top: 8px;
                         padding-bottom: 8px;
                         padding-left: 12px;
-                        padding-right: 12px;
-                        spacing: 8px;
+                        padding-right: 10px;
+                        spacing: 10px;
                         alignment: space-between;
 
                         Text {
-                            text: "Hubungkan penerima email dulu agar kode verifikasi bisa masuk otomatis.";
+                            text: "Hubungkan penerima email di tab Koneksi agar kode OTP masuk otomatis.";
                             color: Theme.amber;
-                            font-size: 12px;
+                            font-size: 11.5px;
                             font-weight: 500;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
@@ -533,80 +588,126 @@ export component DomainManagerModal inherits Rectangle {
                         }
 
                         ActionButton {
-                            text: "Hubungkan";
+                            height: 26px;
+                            text: "Atur Koneksi";
                             compact: true;
-                            variant: "accent-soft";
+                            variant: "secondary";
                             clicked => { root.domain-modal-tab = 1; }
                         }
                     }
                 }
 
-                // Strip ringkas 2 Nameserver Cloudflare (1-klik salin untuk Rumahweb)
+                // Strip Nameserver Netral (chip klik-langsung salin, tanpa nama registrar tertentu)
                 if root.domain-mode != 3 && root.cf-ns1 != "" && root.custom-domains.length > 0: Rectangle {
                     border-radius: Theme.radius-sm;
-                    background: #1B3538;
+                    background: #212124;
                     border-width: 1px;
-                    border-color: Theme.accent-border;
+                    border-color: Theme.border-subtle;
 
                     HorizontalLayout {
-                        padding-top: 7px;
-                        padding-bottom: 7px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
                         padding-left: 11px;
-                        padding-right: 9px;
+                        padding-right: 8px;
                         spacing: 8px;
                         alignment: space-between;
 
                         Text {
-                            text: "Tempel di Rumahweb: " + root.cf-ns1 + (root.cf-ns2 != "" ? " , " + root.cf-ns2 : "");
-                            color: #C9F6FA;
+                            text: "Nameserver";
+                            color: Theme.text-muted;
                             font-size: 11.5px;
-                            font-weight: 500;
+                            font-weight: 600;
                             vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
+                            horizontal-stretch: 0;
                         }
 
                         HorizontalLayout {
-                            spacing: 5px;
-                            ActionButton {
-                                text: "Salin 1";
-                                icon: "copy";
-                                compact: true;
-                                variant: "secondary";
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+
+                            NsCopyChip {
+                                value: root.cf-ns1;
                                 clicked => { root.copy-text("Nameserver 1", root.cf-ns1); }
                             }
-                            if root.cf-ns2 != "": ActionButton {
-                                text: "Salin 2";
-                                icon: "copy";
-                                compact: true;
-                                variant: "secondary";
+
+                            if root.cf-ns2 != "": NsCopyChip {
+                                value: root.cf-ns2;
                                 clicked => { root.copy-text("Nameserver 2", root.cf-ns2); }
                             }
                         }
                     }
                 }
 
-                // Bagian 3: Daftar Domain Sendiri (tampil di Domain Sendiri & Campur Acak)
+                // Bagian 3: Daftar Domain (tombol Cek Status ditempatkan tepat di header daftar)
                 if root.domain-mode != 3: VerticalLayout {
                     vertical-stretch: 1;
                     spacing: 6px;
 
                     HorizontalLayout {
+                        height: 24px;
                         alignment: space-between;
+                        spacing: 8px;
 
-                        Text {
-                            text: "Daftar domain";
-                            color: Theme.text-secondary;
-                            font-size: 12px;
-                            font-weight: 600;
-                            vertical-alignment: center;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+
+                            Text {
+                                text: "Daftar domain";
+                                color: Theme.text-secondary;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            if root.custom-domains.length > 0: Text {
+                                text: "· " + root.custom-domains.length;
+                                color: Theme.text-muted;
+                                font-size: 11.5px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
                         }
 
-                        Text {
-                            text: root.custom-domains.length + " domain";
-                            color: Theme.text-muted;
-                            font-size: 11.5px;
-                            vertical-alignment: center;
+                        if root.custom-domains.length > 0: Rectangle {
+                            height: 24px;
+                            border-radius: 5px;
+                            background: chk-ta.pressed ? Theme.bg-sidebar : (chk-ta.has-hover && !root.domain-mx-checking ? #35353A : transparent);
+                            opacity: root.domain-mx-checking ? 0.55 : 1.0;
+                            animate background { duration: 90ms; }
+
+                            chk-ta := TouchArea {
+                                enabled: !root.domain-mx-checking;
+                                mouse-cursor: !root.domain-mx-checking ? pointer : default;
+                                clicked => {
+                                    FocusBridge.clear-seq += 1;
+                                    root.domain-check-mx();
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 5px;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icon {
+                                        name: "refresh";
+                                        size: 12.5px;
+                                        color: chk-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                                    }
+                                }
+
+                                Text {
+                                    text: root.domain-mx-checking ? "Mengecek..." : "Cek Status";
+                                    color: chk-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                                    font-size: 11.5px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
 
@@ -621,20 +722,20 @@ export component DomainManagerModal inherits Rectangle {
                         if root.custom-domains.length == 0: VerticalLayout {
                             alignment: center;
                             padding: 20px;
-                            spacing: 6px;
+                            spacing: 5px;
 
                             Text {
                                 text: "Belum ada domain";
                                 color: Theme.text-primary;
-                                font-size: 13.5px;
+                                font-size: 13px;
                                 font-weight: 600;
                                 horizontal-alignment: center;
                             }
 
                             Text {
-                                text: "Ketik nama domain Anda di atas, lalu klik Tambah.";
+                                text: "Masukkan nama domain di atas lalu klik Tambah.";
                                 color: Theme.text-muted;
-                                font-size: 12px;
+                                font-size: 11.5px;
                                 horizontal-alignment: center;
                                 wrap: word-wrap;
                             }
@@ -643,7 +744,7 @@ export component DomainManagerModal inherits Rectangle {
                         if root.custom-domains.length > 0: ListView {
                             for item in root.custom-domains: Rectangle {
                                 height: 44px;
-                                background: dom-row-ta.has-hover ? #262629 : transparent;
+                                background: dom-row-ta.has-hover ? #252529 : transparent;
 
                                 dom-row-ta := TouchArea {}
 
@@ -667,6 +768,7 @@ export component DomainManagerModal inherits Rectangle {
                                         alignment: end;
                                         spacing: 8px;
 
+                                        // Status 1: Sedang jeda blokir
                                         if item.blocked: VerticalLayout {
                                             alignment: center;
                                             HorizontalLayout {
@@ -683,25 +785,61 @@ export component DomainManagerModal inherits Rectangle {
                                                 Text {
                                                     text: item.blocked-text;
                                                     color: #F07875;
-                                                    font-size: 12px;
+                                                    font-size: 11.5px;
                                                     font-weight: 500;
                                                     vertical-alignment: center;
                                                 }
                                             }
                                         }
 
+                                        // Status 2: Terhubung (pill lembut — jelas berbeda dari tombol aksi, klik untuk lihat detail)
                                         if !item.blocked && item.mx-state == 1: VerticalLayout {
                                             alignment: center;
-                                            ActionButton {
-                                                height: 26px;
-                                                text: "Sudah Terhubung";
-                                                icon: "check";
-                                                compact: true;
-                                                variant: "success-soft";
-                                                clicked => { root.domain-connect(item.domain); }
+                                            Rectangle {
+                                                height: 24px;
+                                                border-radius: 12px;
+                                                background: ok-ta.pressed ? #20C98228 : (ok-ta.has-hover ? #20C98220 : #20C98212);
+                                                border-width: 1px;
+                                                border-color: ok-ta.has-hover ? #20C98258 : #20C9822E;
+                                                animate background { duration: 100ms; }
+                                                animate border-color { duration: 100ms; }
+
+                                                ok-ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => {
+                                                        FocusBridge.clear-seq += 1;
+                                                        root.domain-connect(item.domain);
+                                                    }
+                                                }
+
+                                                HorizontalLayout {
+                                                    padding-left: 9px;
+                                                    padding-right: 10px;
+                                                    spacing: 6px;
+                                                    alignment: center;
+
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        Rectangle {
+                                                            width: 6px;
+                                                            height: 6px;
+                                                            border-radius: 3px;
+                                                            background: Theme.emerald;
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: "Terhubung";
+                                                        color: ok-ta.has-hover ? #45E6A0 : #2AD48C;
+                                                        font-size: 11.5px;
+                                                        font-weight: 600;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
                                             }
                                         }
 
+                                        // Aksi: Belum terhubung (tombol aksi tegas)
                                         if !item.blocked && item.mx-state != 1: VerticalLayout {
                                             alignment: center;
                                             ActionButton {
@@ -717,8 +855,8 @@ export component DomainManagerModal inherits Rectangle {
                                         VerticalLayout {
                                             alignment: center;
                                             ActionButton {
-                                                width: 30px;
-                                                height: 30px;
+                                                width: 28px;
+                                                height: 28px;
                                                 icon: "trash";
                                                 compact: true;
                                                 variant: "ghost-danger";
@@ -732,7 +870,7 @@ export component DomainManagerModal inherits Rectangle {
                                     y: parent.height - 1px;
                                     height: 1px;
                                     width: 100%;
-                                    background: #2E2E32;
+                                    background: #2A2A2E;
                                 }
                             }
                         }
@@ -776,9 +914,9 @@ export component DomainManagerModal inherits Rectangle {
                 spacing: 12px;
 
                 Text {
-                    text: "Domain yang sempat ditolak sementara oleh Z.ai otomatis istirahat 7 hari, lalu bisa dipakai lagi sendiri.";
-                    color: Theme.text-secondary;
-                    font-size: 12.5px;
+                    text: "Domain yang ditolak sementara otomatis beristirahat 7 hari sebelum aktif kembali.";
+                    color: Theme.text-muted;
+                    font-size: 12px;
                     wrap: word-wrap;
                 }
 
@@ -793,10 +931,10 @@ export component DomainManagerModal inherits Rectangle {
                     VerticalLayout {
                         spacing: 0px;
 
-                        // Header Kolom Tabel (hanya saat ada data agar sejajar presisi)
+                        // Header Kolom Tabel
                         if root.blocked-domains.length > 0: Rectangle {
                             height: 32px;
-                            background: #242427;
+                            background: #232327;
 
                             HorizontalLayout {
                                 padding-left: 14px;
@@ -806,7 +944,7 @@ export component DomainManagerModal inherits Rectangle {
                                 Text {
                                     text: "Domain";
                                     color: Theme.text-muted;
-                                    font-size: 11.5px;
+                                    font-size: 11px;
                                     font-weight: 600;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
@@ -814,23 +952,23 @@ export component DomainManagerModal inherits Rectangle {
                                 Text {
                                     text: "Sumber";
                                     color: Theme.text-muted;
-                                    font-size: 11.5px;
+                                    font-size: 11px;
                                     font-weight: 600;
                                     vertical-alignment: center;
-                                    width: 108px;
+                                    width: 104px;
                                 }
                                 Text {
                                     text: "Aktif kembali";
                                     color: Theme.text-muted;
-                                    font-size: 11.5px;
+                                    font-size: 11px;
                                     font-weight: 600;
                                     vertical-alignment: center;
-                                    width: 108px;
+                                    width: 104px;
                                 }
                                 Text {
                                     text: "Sisa jeda";
                                     color: Theme.text-muted;
-                                    font-size: 11.5px;
+                                    font-size: 11px;
                                     font-weight: 600;
                                     vertical-alignment: center;
                                     horizontal-alignment: right;
@@ -878,7 +1016,7 @@ export component DomainManagerModal inherits Rectangle {
                             Text {
                                 text: "Tidak ada domain yang sedang menjalani jeda blokir.";
                                 color: Theme.text-muted;
-                                font-size: 12px;
+                                font-size: 11.5px;
                                 horizontal-alignment: center;
                             }
                         }
@@ -886,8 +1024,8 @@ export component DomainManagerModal inherits Rectangle {
                         if root.blocked-domains.length > 0: ListView {
                             vertical-stretch: 1;
                             for b in root.blocked-domains: Rectangle {
-                                height: 42px;
-                                background: blk-row-ta.has-hover ? #262629 : transparent;
+                                height: 40px;
+                                background: blk-row-ta.has-hover ? #252529 : transparent;
 
                                 blk-row-ta := TouchArea {}
 
@@ -899,7 +1037,7 @@ export component DomainManagerModal inherits Rectangle {
                                     Text {
                                         text: b.domain;
                                         color: Theme.text-primary;
-                                        font-size: 13px;
+                                        font-size: 12.5px;
                                         font-weight: 600;
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
@@ -909,18 +1047,18 @@ export component DomainManagerModal inherits Rectangle {
                                     Text {
                                         text: b.is-custom ? "Domain Sendiri" : "tmailgo";
                                         color: b.is-custom ? #5EEBF4 : Theme.text-secondary;
-                                        font-size: 12px;
+                                        font-size: 11.5px;
                                         font-weight: 500;
                                         vertical-alignment: center;
-                                        width: 108px;
+                                        width: 104px;
                                     }
 
                                     Text {
                                         text: b.unlock-at;
                                         color: Theme.text-secondary;
-                                        font-size: 12px;
+                                        font-size: 11.5px;
                                         vertical-alignment: center;
-                                        width: 108px;
+                                        width: 104px;
                                     }
 
                                     HorizontalLayout {
@@ -941,7 +1079,7 @@ export component DomainManagerModal inherits Rectangle {
                                         Text {
                                             text: b.remaining-text;
                                             color: Theme.amber;
-                                            font-size: 12px;
+                                            font-size: 11.5px;
                                             font-weight: 600;
                                             vertical-alignment: center;
                                             horizontal-alignment: right;
@@ -953,7 +1091,7 @@ export component DomainManagerModal inherits Rectangle {
                                     y: parent.height - 1px;
                                     height: 1px;
                                     width: 100%;
-                                    background: #2E2E32;
+                                    background: #2A2A2E;
                                 }
                             }
                         }
