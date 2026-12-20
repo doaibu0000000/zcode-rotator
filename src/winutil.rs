@@ -1031,9 +1031,16 @@ fn resolved_app_icon_handles() -> Option<&'static (String, isize, isize)> {
 /// Pasang ikon aplikasi (`zr.exe` tertanam / `zcode.ico`) ke jendela Win32
 /// mana pun (termasuk jendela desktop Slint) agar tombol taskbar dan Alt+Tab
 /// selalu menampilkan logo terbaru, bukan ikon cache lama.
+///
+/// Penting: JANGAN menimpa `System.AppUserModel.ID` pada jendela GUI.
+/// `zr.exe` sudah berjalan sebagai proses GUI mandiri (`windows_subsystem =
+/// "windows"`) dengan ikon tertanam; shortcut Desktop & Taskbar yang di-pin
+/// pengguna memakai AppID default bawaan jalur exe. Menimpa AUMID jendela ke
+/// string khusus (`"ZCode.Rotator"`) justru memisahkan jendela aktif dari ikon
+/// yang di-pin di taskbar sehingga muncul ikon taskbar ganda.
 #[cfg(windows)]
 pub fn apply_window_icon(hwnd: windows::Win32::Foundation::HWND) {
-    let Some((src, big, small)) = resolved_app_icon_handles() else {
+    let Some((_src, big, small)) = resolved_app_icon_handles() else {
         return;
     };
     unsafe {
@@ -1052,17 +1059,6 @@ pub fn apply_window_icon(hwnd: windows::Win32::Foundation::HWND) {
         );
         let _ = SetClassLongPtrW(hwnd, GCLP_HICON, *big);
         let _ = SetClassLongPtrW(hwnd, GCLP_HICONSM, *small);
-
-        if let Ok(store) = windows::Win32::UI::Shell::PropertiesSystem::SHGetPropertyStoreForWindow::<
-            _,
-            windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore,
-        >(hwnd)
-        {
-            let _ = set_prop(&store, 5, "ZCode.Rotator"); // System.AppUserModel.ID
-            let _ = set_prop(&store, 3, &format!("{},0", src)); // System.AppUserModel.RelaunchIconResource
-            let _ = set_prop(&store, 4, "ZCode Rotator"); // System.AppUserModel.RelaunchDisplayNameResource
-            let _ = store.Commit();
-        }
     }
 }
 
@@ -1791,9 +1787,208 @@ pub fn open_url_in_browser(_url: &str) -> bool {
     false
 }
 
+// ---------- single-instance GUI (fokus jendela lama, jangan buka jendela ganda) ----------
+
+fn normalize_path_key(p: &std::path::Path) -> String {
+    let resolved = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let raw = resolved.to_string_lossy();
+    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    let trimmed = stripped.trim_end_matches(['\\', '/']);
+    #[cfg(windows)]
+    {
+        trimmed.to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        trimmed.to_string()
+    }
+}
+
+pub(crate) fn gui_instance_mutex_name(app_dir: &std::path::Path) -> String {
+    use sha2::{Digest, Sha256};
+    let key = normalize_path_key(app_dir);
+    let digest = Sha256::digest(key.as_bytes());
+    let mut hex = String::with_capacity(16);
+    for b in &digest[..8] {
+        use std::fmt::Write;
+        let _ = write!(&mut hex, "{:02x}", b);
+    }
+    format!("Local\\ZCodeRotator_GUI_{}", hex)
+}
+
+pub struct GuiSingleInstanceGuard {
+    #[cfg(windows)]
+    handle: Option<windows::Win32::Foundation::HANDLE>,
+}
+
+#[cfg(windows)]
+impl Drop for GuiSingleInstanceGuard {
+    fn drop(&mut self) {
+        if let Some(h) = self.handle.take() {
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(h);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn process_image_key(pid: u32) -> Option<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_FORMAT,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let proc_h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            proc_h,
+            PROCESS_NAME_FORMAT(0),
+            PWSTR::from_raw(buf.as_mut_ptr()),
+            &mut len,
+        )
+        .is_ok();
+        let _ = CloseHandle(proc_h);
+        if !ok || len == 0 {
+            return None;
+        }
+        let s = String::from_utf16_lossy(&buf[..len as usize]);
+        Some(normalize_path_key(std::path::Path::new(&s)))
+    }
+}
+
+#[cfg(windows)]
+fn focus_existing_gui_window() -> bool {
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        AllowSetForegroundWindow, BringWindowToTop, EnumWindows, GetWindow, GetWindowTextW,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow,
+        GW_OWNER, SW_RESTORE, SW_SHOW,
+    };
+
+    struct SearchCtx {
+        self_pid: u32,
+        expected_exe_key: String,
+        found_hwnd: HWND,
+        found_pid: u32,
+    }
+
+    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut SearchCtx);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 || pid == ctx.self_pid {
+            return BOOL(1);
+        }
+        if !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        if let Ok(owner) = GetWindow(hwnd, GW_OWNER) {
+            if !owner.is_invalid() {
+                return BOOL(1);
+            }
+        }
+        let mut title_buf = [0u16; 128];
+        let n = GetWindowTextW(hwnd, &mut title_buf);
+        if n <= 0 {
+            return BOOL(1);
+        }
+        let title = String::from_utf16_lossy(&title_buf[..n as usize]);
+        if !title.starts_with("ZCode Rotator") {
+            return BOOL(1);
+        }
+        if let Some(exe_key) = process_image_key(pid) {
+            if exe_key == ctx.expected_exe_key {
+                ctx.found_hwnd = hwnd;
+                ctx.found_pid = pid;
+                return BOOL(0);
+            }
+        }
+        BOOL(1)
+    }
+
+    let expected_exe_key = normalize_path_key(&cfg::exe_path());
+    let self_pid = unsafe { GetCurrentProcessId() };
+    for attempt in 0..4 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let mut ctx = SearchCtx {
+            self_pid,
+            expected_exe_key: expected_exe_key.clone(),
+            found_hwnd: HWND::default(),
+            found_pid: 0,
+        };
+        unsafe {
+            let _ = EnumWindows(Some(enum_proc), LPARAM(&mut ctx as *mut SearchCtx as isize));
+            if !ctx.found_hwnd.is_invalid() {
+                let _ = AllowSetForegroundWindow(ctx.found_pid);
+                if IsIconic(ctx.found_hwnd).as_bool() {
+                    let _ = ShowWindow(ctx.found_hwnd, SW_RESTORE);
+                } else {
+                    let _ = ShowWindow(ctx.found_hwnd, SW_SHOW);
+                }
+                let _ = BringWindowToTop(ctx.found_hwnd);
+                let _ = SetForegroundWindow(ctx.found_hwnd);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Pastikan hanya ada satu jendela GUI ZCode Rotator per folder instalasi.
+/// Bila jendela lama sudah terbuka, angkat ke depan dan kembalikan `None`
+/// agar proses kedua langsung berhenti tanpa membuka tab/jendela taskbar baru.
+#[cfg(windows)]
+pub fn acquire_gui_single_instance_or_focus() -> Option<GuiSingleInstanceGuard> {
+    if std::env::var_os("ZR_ALLOW_MULTI_INSTANCE").is_some() {
+        return Some(GuiSingleInstanceGuard { handle: None });
+    }
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::CreateMutexW;
+
+    let name = gui_instance_mutex_name(&cfg::app_dir());
+    let wide = encode_wide(&name);
+    unsafe {
+        let Ok(handle) = CreateMutexW(None, false, PCWSTR::from_raw(wide.as_ptr())) else {
+            return Some(GuiSingleInstanceGuard { handle: None });
+        };
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let _ = focus_existing_gui_window();
+            let _ = CloseHandle(handle);
+            return None;
+        }
+        Some(GuiSingleInstanceGuard {
+            handle: Some(handle),
+        })
+    }
+}
+
+#[cfg(not(windows))]
+pub fn acquire_gui_single_instance_or_focus() -> Option<GuiSingleInstanceGuard> {
+    Some(GuiSingleInstanceGuard {})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gui_instance_mutex_name_stabil_dan_unik_per_folder() {
+        let a1 = gui_instance_mutex_name(std::path::Path::new(r"C:\Users\agung\Desktop\ZCode Rotator"));
+        let a2 = gui_instance_mutex_name(std::path::Path::new(r"c:\users\agung\desktop\zcode rotator\"));
+        let b = gui_instance_mutex_name(std::path::Path::new(r"C:\Users\agung\Desktop\Other Folder"));
+        assert!(a1.starts_with("Local\\ZCodeRotator_GUI_"));
+        assert_eq!(a1.len(), "Local\\ZCodeRotator_GUI_".len() + 16);
+        assert_eq!(a1, a2);
+        assert_ne!(a1, b);
+    }
 
     #[test]
     fn staged_bin_names_mengikuti_nama_binary() {

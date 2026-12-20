@@ -182,6 +182,9 @@ impl Drop for CreateStartGuard {
 
 /// Entry point aplikasi desktop Slint + Full Rust.
 pub fn run_desktop(rt: tokio::runtime::Handle) {
+    let Some(_single_instance_guard) = winutil::acquire_gui_single_instance_or_focus() else {
+        return;
+    };
     logging::set_gui_mode(true);
     winutil::bersihkan_build_lama();
     winutil::auto_install_shortcut_quiet();
