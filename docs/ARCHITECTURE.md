@@ -62,7 +62,7 @@ ZCode Rotator/
 | `src/cmds_login.rs` | — | `login` terbantu (CDP), `add`, `addmail`, `refresh` |
 | `src/cmds_referral.rs` | — | Referral bind-code, `--daftar`, `--status`, scene captcha auth (`CHAT_CAPTCHA_SCENE`) |
 | `src/cmds_proxy.rs` | — | Pool proxy Webshare (`proxy.json`), cooldown 24 jam (`proxy-usage.json`) |
-| `src/custom_mail/` | `mod.rs`, `dns.rs`, `otp.rs`, `worker_api.rs`, `cf_worker_template.rs`, `mailboxes.rs`, `imap.rs`, `cli.rs` | Multi-domain sendiri setara `tmailgo.com`: Cloudflare Email Routing Worker API + ekstraktor OTP/link + vault mailbox lokal + fallback IMAP TLS 993 |
+| `src/custom_mail/` | `mod.rs`, `dns.rs`, `otp.rs`, `worker_api.rs`, `cf_api.rs`, `cf_worker_template.rs`, `mailboxes.rs`, `imap.rs`, `cli.rs` | Multi-domain sendiri setara `tmailgo.com`: Auto-Provisioner Cloudflare API v4 1-klik (`cf_api.rs`: KV, deploy Worker, Zone, Email Routing Catch-All) + Worker API + ekstraktor OTP/link + vault mailbox lokal + fallback IMAP TLS 993 |
 | `src/subagents.rs` | — | Sinkronisasi konfigurasi subagents ZCode (`AGENTS.md` & builtin overrides) |
 | `src/menu.rs` | — | Menu interaktif console klasik (`zr cli` / `zr menu-cli`) |
 | `src/cfg.rs` | — | Load `config.json` (tahan BOM), path `data/`, migrasi 1x |

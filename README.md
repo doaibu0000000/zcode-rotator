@@ -22,7 +22,7 @@
 
 - **Rotasi Kuota Otomatis (0ms Failover)** — Memantau sisa kuota model (`GLM-5.4` / `GLM-5.3-Flash`) dan langsung mengganti akun saat mencapai ambang batas.
 - **Hot-Switch Tanpa Restart** — Pindah akun langsung di aplikasi ZCode yang sedang terbuka, riwayat chat tetap utuh.
-- **Buat Akun Otomatis & Email OTP Domain Sendiri** — Dukung `tmailgo.com` maupun **domain sendiri** dengan **Server Tmail (Cloudflare Email Routing Worker — arsitektur & API 100% identik `tmailgo.com` tanpa Gmail/IMAP)** serta tab **Email & OTP** (pilih domain dari dropdown, buat email sementara, ekstrak kode OTP & link verifikasi otomatis 1-klik) dan fallback IMAP TLS 993.
+- **Buat Akun Otomatis & Email OTP Domain Sendiri** — Dukung `tmailgo.com` maupun **domain sendiri** dengan **Auto-Setup Cloudflare 1-Klik** (cukup masukkan Cloudflare API Token sekali — otomatis deploy Worker, buat KV, daftarkan domain, nyalakan Email Routing & Catch-All tanpa buka dashboard) serta tab **Email & OTP** (ekstrak kode OTP & link verifikasi otomatis 1-klik) dan fallback IMAP TLS 993.
 - **Pemulihan Sesi & Klaim Plan** — Pulihkan token sesi yang kedaluwarsa lewat API tanpa login ulang dan pantau/klaim Start Plan otomatis.
 - **Export / Import Terenkripsi** — Pindahkan seluruh daftar akun ke PC Windows lain dengan satu file terenkripsi.
 - **Katalog MCP, CLI, Skills & Subagents** — Kelola integrasi developer ZCode langsung dari antarmuka aplikasi.
@@ -44,7 +44,7 @@ Selain antarmuka desktop, `zr.exe` juga bisa dijalankan dari terminal (`cmd` / P
 | `zr.exe` | Buka aplikasi desktop GUI |
 | `zr.exe list` | Lihat daftar akun dan sisa kuota terbaru |
 | `zr.exe buat --count 3` | Buat akun baru otomatis |
-| `zr.exe domain` | Kelola domain sendiri, Cloudflare Tmail Worker (`worker`, `tes-worker`, `worker-export`), buat email (`buat-email`), & baca OTP (`inbox`) |
+| `zr.exe domain` | Kelola domain sendiri, Auto-Setup Cloudflare (`cf-token`, `cf-deploy`, `cf-setup`), Worker (`worker`, `tes-worker`), buat email (`buat-email`), & baca OTP (`inbox`) |
 | `zr.exe switch` | Ganti akun aktif (`--no-restart` untuk hot-switch) |
 | `zr.exe export` / `import` | Pindahkan semua akun ke PC Windows lain |
 | `zr.exe netcek` | Cek koneksi DNS / DoH / TLS ke server Z.ai |
