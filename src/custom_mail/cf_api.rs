@@ -65,7 +65,7 @@ impl FullAutoSetupResult {
             .count();
         if self.domains.is_empty() {
             format!(
-                "Worker '{}' terdeploy di {} (KV siap). Tambah domain di tab Domain Sendiri untuk auto-setup.",
+                "Worker '{}' terdeploy di {} (KV siap). Tambah domain di tab Domain untuk auto-setup.",
                 self.worker.worker_name, self.worker.worker_url
             )
         } else if pending == 0 && ready == self.domains.len() {
@@ -75,7 +75,7 @@ impl FullAutoSetupResult {
             )
         } else {
             format!(
-                "Worker aktif ({}) · {}/{} domain Catch-All siap, {} menunggu ganti Nameserver di Rumahweb.",
+                "Worker aktif ({}) · {}/{} domain siap, {} menunggu ganti Nameserver di penyedia domain.",
                 self.worker.worker_url,
                 ready,
                 self.domains.len(),
@@ -293,13 +293,16 @@ pub async fn ensure_kv_namespace(
     Ok((id, true))
 }
 
-/// Bangun payload `multipart/form-data` untuk upload ES Module Worker + binding `TMAIL_KV` & `DOMAINS`.
-pub(crate) fn build_worker_multipart_body(
+/// Bangun payload `multipart/form-data` untuk upload ES Module Worker + binding `TMAIL_KV`, `DOMAINS`,
+/// serta opsional SQLite Durable Object `INBOX_DO` (push instan <100ms di Cloudflare Free Plan).
+pub(crate) fn build_worker_multipart_body_ext(
     boundary: &str,
     kv_id: &str,
     domains: &[String],
     worker_api_key: &str,
     worker_js: &str,
+    with_do: bool,
+    with_do_migration: bool,
 ) -> String {
     let mut bindings = vec![
         json!({
@@ -313,6 +316,13 @@ pub(crate) fn build_worker_multipart_body(
             "text": domains.join(","),
         }),
     ];
+    if with_do {
+        bindings.push(json!({
+            "type": "durable_object_namespace",
+            "name": "INBOX_DO",
+            "class_name": "InboxDO",
+        }));
+    }
     let key_clean = worker_api_key.trim();
     if !key_clean.is_empty() {
         bindings.push(json!({
@@ -321,12 +331,20 @@ pub(crate) fn build_worker_multipart_body(
             "text": key_clean,
         }));
     }
-    let metadata = json!({
-        "main_module": "worker.js",
-        "compatibility_date": "2024-12-01",
-        "bindings": bindings,
-    })
-    .to_string();
+    let mut meta_obj = serde_json::Map::new();
+    meta_obj.insert(String::from("main_module"), json!("worker.js"));
+    meta_obj.insert(String::from("compatibility_date"), json!("2025-01-01"));
+    meta_obj.insert(String::from("bindings"), Value::Array(bindings));
+    if with_do && with_do_migration {
+        meta_obj.insert(
+            String::from("migrations"),
+            json!({
+                "new_tag": "v1",
+                "new_sqlite_classes": ["InboxDO"],
+            }),
+        );
+    }
+    let metadata = Value::Object(meta_obj).to_string();
 
     let mut body = String::with_capacity(worker_js.len() + metadata.len() + 512);
     body.push_str(&format!("--{}\r\n", boundary));
@@ -345,7 +363,19 @@ pub(crate) fn build_worker_multipart_body(
     body
 }
 
-/// Upload & deploy `worker.js` tertanam (versi terbaru tanpa delay KV 60 dtk) + aktifkan route `*.workers.dev`.
+pub(crate) fn build_worker_multipart_body(
+    boundary: &str,
+    kv_id: &str,
+    domains: &[String],
+    worker_api_key: &str,
+    worker_js: &str,
+) -> String {
+    build_worker_multipart_body_ext(boundary, kv_id, domains, worker_api_key, worker_js, true, true)
+}
+
+/// Upload & deploy `worker.js` v3 (SQLite Durable Object `InboxDO` push instan + cadangan `TMAIL_KV`).
+/// Menangani migrasi pertama (`new_sqlite_classes`), redeploy berulang (tanpa ulang migrasi),
+/// hingga fallback KV-only bila akun membatasi DO.
 pub async fn deploy_tmail_worker(
     token: &str,
     account_id: &str,
@@ -355,25 +385,47 @@ pub async fn deploy_tmail_worker(
     worker_api_key: &str,
 ) -> Result<(), String> {
     let boundary = "----ZCodeRotatorWorkerBoundary7f9a3e2c";
-    let body = build_worker_multipart_body(
-        boundary,
-        kv_id,
-        domains,
-        worker_api_key,
-        cf_worker_template::WORKER_JS,
-    );
     let ct = format!("multipart/form-data; boundary={}", boundary);
     let script_path = format!("/accounts/{}/workers/scripts/{}", account_id, worker_name);
-    cf_request(
-        token,
-        Method::PUT,
-        &script_path,
-        Some(body),
-        Some(&ct),
-        25_000,
-    )
-    .await
-    .map_err(|e| format!("Gagal deploy Worker '{}' (butuh izin Workers Scripts:Edit): {}", worker_name, e))?;
+
+    let plans = [(true, true), (true, false), (false, false)];
+    let mut last_err = String::new();
+    let mut deployed = false;
+    for (with_do, with_mig) in plans {
+        let body = build_worker_multipart_body_ext(
+            boundary,
+            kv_id,
+            domains,
+            worker_api_key,
+            cf_worker_template::WORKER_JS,
+            with_do,
+            with_mig,
+        );
+        match cf_request(
+            token,
+            Method::PUT,
+            &script_path,
+            Some(body),
+            Some(&ct),
+            25_000,
+        )
+        .await
+        {
+            Ok(_) => {
+                deployed = true;
+                break;
+            }
+            Err(e) => {
+                last_err = e;
+            }
+        }
+    }
+    if !deployed {
+        return Err(format!(
+            "Gagal deploy Worker '{}' (butuh izin Workers Scripts:Edit): {}",
+            worker_name, last_err
+        ));
+    }
 
     // Aktifkan URL publik `https://<worker>.<subdomain>.workers.dev`
     let sub_enable_path = format!(
@@ -545,27 +597,47 @@ pub async fn trigger_zone_activation_check(token: &str, zone_id: &str) {
 pub async fn enable_email_routing_catch_all(
     token: &str,
     zone_id: &str,
+    domain: &str,
     worker_name: &str,
 ) -> Result<(bool, bool), String> {
     // 1) Pasang DNS MX & SPF Email Routing otomatis
     let dns_path = format!("/zones/{}/email/routing/dns", zone_id);
-    let dns_ok = cf_request(token, Method::POST, &dns_path, Some(String::from("{}")), None, 12_000)
-        .await
-        .is_ok();
+    let dns_body = json!({ "name": domain }).to_string();
+    let dns_res = cf_request(token, Method::POST, &dns_path, Some(dns_body), None, 12_000).await;
 
     // 2) Aktifkan layanan Email Routing pada zone
     let en_path = format!("/zones/{}/email/routing/enable", zone_id);
     let en_res = cf_request(token, Method::POST, &en_path, Some(String::from("{}")), None, 12_000)
         .await;
-    let routing_ok = dns_ok || en_res.is_ok();
+    let routing_ok = dns_res.is_ok() || en_res.is_ok();
+
+    let perm_err = [&dns_res, &en_res].iter().find_map(|r| match r {
+        Err(e) if e.contains("403") || e.contains("9109") || e.to_lowercase().contains("unauthorized") || e.to_lowercase().contains("not authorized") => Some(e.clone()),
+        _ => None,
+    });
 
     // 3) Arahkan Catch-All (*@domain) langsung ke Worker Tmail
     let ca_path = format!("/zones/{}/email/routing/rules/catch_all", zone_id);
     let ca_payload = build_catch_all_rule_payload(worker_name).to_string();
     match cf_request(token, Method::PUT, &ca_path, Some(ca_payload), None, 12_000).await {
-        Ok(_) => Ok((routing_ok || true, true)),
+        Ok(_) => {
+            if !routing_ok {
+                if let Some(pe) = perm_err {
+                    return Err(format!(
+                        "Izin API Token kurang 'Zone Settings → Edit' untuk mengaktifkan DNS MX Email Routing ({})",
+                        pe
+                    ));
+                }
+            }
+            Ok((routing_ok || true, true))
+        }
         Err(e) => {
-            if let Err(en_err) = en_res {
+            if let Some(pe) = perm_err {
+                Err(format!(
+                    "Izin API Token kurang 'Zone Settings → Edit' ({})",
+                    pe
+                ))
+            } else if let Err(en_err) = en_res {
                 Err(format!("Email Routing belum aktif ({}; {})", en_err, e))
             } else {
                 Err(format!("Gagal mengatur aturan Catch-All ke Worker '{}': {}", worker_name, e))
@@ -591,13 +663,13 @@ pub async fn provision_domain_with_account(
     }
 
     let (email_routing_ready, catch_all_ready, note) =
-        match enable_email_routing_catch_all(token, &zone.zone_id, worker_name).await {
+        match enable_email_routing_catch_all(token, &zone.zone_id, &zone.domain, worker_name).await {
             Ok((er, ca)) => {
                 let n = if zone.status.eq_ignore_ascii_case("active") {
                     format!("Aktif & Catch-All -> {}", worker_name)
                 } else {
                     format!(
-                        "Catch-All disiapkan; tempel 2 Nameserver ({}) di Rumahweb",
+                        "Catch-All disiapkan; arahkan 2 Nameserver ({}) di penyedia domain",
                         zone.name_servers.join(", ")
                     )
                 };
@@ -606,7 +678,7 @@ pub async fn provision_domain_with_account(
             Err(err_msg) => {
                 let n = if !zone.status.eq_ignore_ascii_case("active") {
                     format!(
-                        "Menunggu ganti Nameserver di Rumahweb ({}) lalu klik Cek MX",
+                        "Menunggu ganti Nameserver di penyedia domain ({}) lalu klik Cek Status",
                         zone.name_servers.join(", ")
                     )
                 } else {
@@ -703,6 +775,64 @@ pub async fn provision_all_domains_one_click(
     })
 }
 
+/// Cek versi Worker live di `/api/health`; bila masih di bawah `WORKER_VERSION` tertanam (v2)
+/// dan Cloudflare API Token sudah tersedia, otomatis perbarui script Worker di latar belakang
+/// agar email verifikasi langsung membawa link/OTP di KV metadata tanpa delay `kv.get()` 30–60 dtk.
+pub async fn auto_upgrade_worker_if_outdated() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static CHECKED: AtomicBool = AtomicBool::new(false);
+    if CHECKED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let cfg = super::load_config();
+    if !cfg.cf_ready() || !cfg.worker_ready() {
+        return;
+    }
+    let base = normalize_worker_url(&cfg.worker_url);
+    if base.is_empty() {
+        return;
+    }
+    let spec = ReqSpec::get(format!("{}/api/health", base))
+        .header("accept", "application/json")
+        .timeout(5_000);
+    let (current_ver, has_do) = match net::smart_fetch_direct_first(spec).await {
+        Ok(r) if r.status == 200 => serde_json::from_str::<Value>(&r.text)
+            .ok()
+            .map(|j| {
+                let ver = j.get("worker_version").and_then(|v| v.as_u64()).unwrap_or(1);
+                let d_ok = j.get("durable_object").and_then(|v| v.as_bool()).unwrap_or(false);
+                (ver, d_ok)
+            })
+            .unwrap_or((1, false)),
+        _ => return,
+    };
+    if current_ver >= cf_worker_template::WORKER_VERSION && has_do {
+        return;
+    }
+    let wname = cfg.cf_worker_name_or_default();
+    match provision_worker_one_click(
+        &cfg.cf_api_token,
+        &wname,
+        &cfg.domains,
+        &cfg.worker_api_key,
+    )
+    .await
+    {
+        Ok(res) => {
+            crate::logging::log_info_quiet(&format!(
+                "[WORKER] Auto-upgrade '{}' ({}) ke v{} berhasil (metadata link/OTP instan).",
+                res.worker_name, res.worker_url, cf_worker_template::WORKER_VERSION
+            ));
+        }
+        Err(e) => {
+            crate::logging::log_info_quiet(&format!(
+                "[WORKER] Auto-upgrade dilewati: {}",
+                e
+            ));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -722,9 +852,24 @@ mod tests {
         assert!(body.contains("\"namespace_id\":\"kv_id_abc\""));
         assert!(body.contains("\"text\":\"lapakumah.com,alamsari.my.id\""));
         assert!(body.contains("\"name\":\"API_KEY\""));
+        assert!(body.contains("\"type\":\"durable_object_namespace\""));
+        assert!(body.contains("\"name\":\"INBOX_DO\""));
+        assert!(body.contains("\"new_sqlite_classes\":[\"InboxDO\"]"));
         assert!(body.contains("Content-Type: application/javascript+module"));
         assert!(body.contains("export default"));
         assert!(body.ends_with("--BOUND123--\r\n"));
+
+        let body_redeploy = build_worker_multipart_body_ext(
+            "BOUND123",
+            "kv_id_abc",
+            &[String::from("lapakumah.com")],
+            "",
+            "export class InboxDO {}",
+            true,
+            false,
+        );
+        assert!(body_redeploy.contains("\"durable_object_namespace\""));
+        assert!(!body_redeploy.contains("\"migrations\""));
     }
 
     #[test]
