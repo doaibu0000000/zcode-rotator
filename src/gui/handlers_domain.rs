@@ -16,6 +16,8 @@ pub(super) fn wire_domain_callbacks(
                 load_imap_fields_to_ui(&app);
                 apply_mailboxes_to_ui(&app);
                 app.set_mb_domain_dropdown_open(false);
+                app.set_cf_status_text(SharedString::new());
+                app.set_cf_status_kind(0);
                 app.set_worker_status_text(SharedString::new());
                 app.set_worker_status_kind(0);
                 app.set_imap_status_text(SharedString::new());
@@ -62,11 +64,37 @@ pub(super) fn wire_domain_callbacks(
                     let kind = if !added.is_empty() { 1 } else { 2 };
                     show_toast(weak.clone(), state.clone(), rt.clone(), msg, kind);
 
-                    // Otomatis cek DNS MX untuk domain baru secara paralel di latar
+                    // Otomatis setup Cloudflare (bila API Token aktif) + cek DNS MX di latar
                     if !added.is_empty() {
                         let w_mx = weak.clone();
+                        let st_cf = state.clone();
+                        let rt_cf = rt.clone();
                         rt.spawn(async move {
+                            let cf_on = custom_mail::load_config().cf_ready();
                             for d in added {
+                                if cf_on {
+                                    match custom_mail::cf_api::provision_single_domain_auto(&d).await {
+                                        Ok(res) => {
+                                            let kind = if res.catch_all_ready { 1 } else { 2 };
+                                            show_toast(
+                                                w_mx.clone(),
+                                                st_cf.clone(),
+                                                rt_cf.clone(),
+                                                format!("Cloudflare {}: {}", res.domain, res.note),
+                                                kind,
+                                            );
+                                        }
+                                        Err(e) => {
+                                            show_toast(
+                                                w_mx.clone(),
+                                                st_cf.clone(),
+                                                rt_cf.clone(),
+                                                format!("Auto-CF {}: {}", d, e),
+                                                2,
+                                            );
+                                        }
+                                    }
+                                }
                                 let _ = custom_mail::check_domain_mx(&d).await;
                                 let w2 = w_mx.clone();
                                 let _ = slint::invoke_from_event_loop(move || {
@@ -145,9 +173,14 @@ pub(super) fn wire_domain_callbacks(
             let st = state.clone();
             let rt2 = rt.clone();
             rt.spawn(async move {
+                let cf_on = custom_mail::load_config().cf_ready();
                 let mut ok_cnt = 0usize;
                 for d in &domains {
-                    let r = custom_mail::check_domain_mx(d).await;
+                    let mut r = custom_mail::check_domain_mx(d).await;
+                    if !r.ok && cf_on {
+                        let _ = custom_mail::cf_api::provision_single_domain_auto(d).await;
+                        r = custom_mail::check_domain_mx(d).await;
+                    }
                     if r.ok {
                         ok_cnt += 1;
                     }
@@ -259,6 +292,96 @@ pub(super) fn wire_domain_callbacks(
                             }
                         });
                         show_toast(w, st, rt2, err_msg, 3);
+                    }
+                }
+            });
+        });
+    }
+
+    // ---- Auto-Setup Cloudflare 1-Klik (tanpa buka dash.cloudflare.com lagi) ----
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_cf_open_token_page(move || {
+            let _ = winutil::open_url_in_browser(custom_mail::cf_api::CF_TOKEN_CREATE_URL);
+            show_toast(
+                weak.clone(),
+                state.clone(),
+                rt.clone(),
+                String::from("Buat Custom Token dengan izin: Workers Scripts/KV (Edit), Account Settings (Read), Zone/DNS/Email Routing Rules (Edit)."),
+                0,
+            );
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_cf_auto_setup(move |tok| {
+            let token_s = tok.trim().to_string();
+            if token_s.is_empty() {
+                if let Some(app) = weak.upgrade() {
+                    app.set_cf_status_text(SharedString::from(
+                        "Tempel Cloudflare API Token dulu (klik Buat Token di kanan atas).",
+                    ));
+                    app.set_cf_status_kind(2);
+                }
+                return;
+            }
+            if let Some(app) = weak.upgrade() {
+                app.set_cf_busy(true);
+                app.set_cf_status_text(SharedString::from(
+                    "Menghubungkan Cloudflare API, deploy Worker terbaru & mengatur semua domain...",
+                ));
+                app.set_cf_status_kind(0);
+            }
+            let w = weak.clone();
+            let st = state.clone();
+            let rt2 = rt.clone();
+            rt.spawn(async move {
+                let cfg = custom_mail::load_config();
+                let wname = cfg.cf_worker_name_or_default();
+                match custom_mail::cf_api::provision_all_domains_one_click(
+                    &token_s,
+                    &wname,
+                    &cfg.domains,
+                    &cfg.worker_api_key,
+                )
+                .await
+                {
+                    Ok(res) => {
+                        for d in &cfg.domains {
+                            let _ = custom_mail::check_domain_mx(d).await;
+                        }
+                        let sum = res.summary();
+                        let ui_sum = sum.clone();
+                        let new_url = res.worker.worker_url.clone();
+                        let w_ui = w.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_ui.upgrade() {
+                                app.set_cf_busy(false);
+                                app.set_cf_status_text(SharedString::from(ui_sum));
+                                app.set_cf_status_kind(1);
+                                if !new_url.is_empty() {
+                                    app.set_worker_url(SharedString::from(new_url));
+                                }
+                                apply_domains_to_ui(&app);
+                            }
+                        });
+                        show_toast(w, st, rt2, sum, 1);
+                    }
+                    Err(e) => {
+                        let e_ui = e.clone();
+                        let w_ui = w.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_ui.upgrade() {
+                                app.set_cf_busy(false);
+                                app.set_cf_status_text(SharedString::from(e_ui));
+                                app.set_cf_status_kind(3);
+                            }
+                        });
+                        show_toast(w, st, rt2, e, 3);
                     }
                 }
             });
