@@ -14,6 +14,7 @@ export component CatalogIcon inherits Rectangle {
     in property <length> icon-size: 26px;
 
     property <bool> is-rea: item-id == "mcp-rea";
+    property <bool> is-rust-anything: item-id == "mcp-rust-anything";
     property <bool> is-chrome: item-id == "mcp-chrome-devtools";
     property <bool> is-camofox: item-id == "mcp-camofox";
     property <bool> is-rust: item-id == "mcp-rust-analyzer";
@@ -26,7 +27,7 @@ export component CatalogIcon inherits Rectangle {
     property <bool> is-cli-anything: item-id == "cli-anything-hub";
     property <bool> is-antislop: item-id == "skill-antislop";
     property <bool> is-artcraft: item-id == "skill-artcraft";
-    property <bool> has-brand: is-rea || is-chrome || is-camofox || is-rust || is-flutter
+    property <bool> has-brand: is-rea || is-rust-anything || is-chrome || is-camofox || is-rust || is-flutter
         || is-rae || is-mitm || is-frida || is-apktool || is-ghidra
         || is-cli-anything || is-antislop || is-artcraft;
 
@@ -39,6 +40,15 @@ export component CatalogIcon inherits Rectangle {
 
     if is-rea: Image {
         source: @image-url("../assets/rea.svg");
+        width: icon-size + 2px;
+        height: icon-size + 2px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if is-rust-anything: Image {
+        source: @image-url("../assets/rust-anything.png");
         width: icon-size + 2px;
         height: icon-size + 2px;
         image-fit: contain;

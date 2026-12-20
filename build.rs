@@ -20,6 +20,7 @@ fn main() {
     println!("cargo:rerun-if-changed=zcode.ico");
     println!("cargo:rerun-if-changed=ui/assets/zcode.png");
     println!("cargo:rerun-if-changed=ui/assets/zcode-mark.png");
+    println!("cargo:rerun-if-changed=ui/assets/rust-anything.png");
     compile_slint_ui();
     if std::env::var("CARGO_CFG_WINDOWS").is_err() {
         return;
