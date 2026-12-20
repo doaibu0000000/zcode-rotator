@@ -1,5 +1,62 @@
-﻿// gui/handlers_domain.rs — Callback Kelola Domain, Server Tmail (Cloudflare Worker), Email/OTP & IMAP
+﻿// gui/handlers_domain.rs — Callback Kelola Domain, Server Tmail (Cloudflare Worker) & Detail Koneksi
 use super::*;
+
+fn apply_domain_detail_to_ui(app: &AppWindow, info: &custom_mail::dns::DomainConnectionInfo) {
+    if !app
+        .get_domain_detail_name()
+        .as_str()
+        .eq_ignore_ascii_case(&info.domain)
+    {
+        return;
+    }
+    app.set_domain_detail_loading(false);
+    app.set_domain_detail_ready(info.ready);
+    app.set_domain_detail_ns1(SharedString::from(
+        info.ns_hosts.first().map(|s| s.as_str()).unwrap_or(""),
+    ));
+    app.set_domain_detail_ns2(SharedString::from(
+        info.ns_hosts.get(1).map(|s| s.as_str()).unwrap_or(""),
+    ));
+    app.set_domain_detail_mx(SharedString::from(info.mx_hosts.join(", ")));
+    app.set_domain_detail_current_ns(SharedString::from(info.ns_hosts.join(", ")));
+    app.set_domain_detail_ref_domain(SharedString::from(info.ref_domain.as_str()));
+    app.set_domain_detail_ref_ns1(SharedString::from(
+        info.ref_ns_hosts.first().map(|s| s.as_str()).unwrap_or(""),
+    ));
+    app.set_domain_detail_ref_ns2(SharedString::from(
+        info.ref_ns_hosts.get(1).map(|s| s.as_str()).unwrap_or(""),
+    ));
+    if !info.worker_url.is_empty() && app.get_worker_url().is_empty() {
+        app.set_worker_url(SharedString::from(info.worker_url.as_str()));
+    }
+    apply_domains_to_ui(app);
+}
+
+fn open_domain_detail_and_inspect(
+    weak: &Weak<AppWindow>,
+    rt: &tokio::runtime::Handle,
+    domain: String,
+) {
+    if let Some(app) = weak.upgrade() {
+        app.set_domain_detail_name(SharedString::from(&domain));
+        app.set_domain_detail_loading(true);
+        app.set_domain_detail_ready(
+            custom_mail::cached_mx_result(&domain)
+                .map(|r| r.ok)
+                .unwrap_or(false),
+        );
+        app.set_domain_detail_open(true);
+    }
+    let w = weak.clone();
+    rt.spawn(async move {
+        let info = custom_mail::dns::inspect_domain_connection(&domain).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(app) = w.upgrade() {
+                apply_domain_detail_to_ui(&app, &info);
+            }
+        });
+    });
+}
 
 pub(super) fn wire_domain_callbacks(
     app: &AppWindow,
@@ -15,6 +72,8 @@ pub(super) fn wire_domain_callbacks(
                 apply_domains_to_ui(&app);
                 load_worker_fields_to_ui(&app);
                 app.set_domain_connecting(SharedString::new());
+                app.set_domain_detail_open(false);
+                app.set_domain_detail_loading(false);
                 app.set_cf_status_text(SharedString::new());
                 app.set_cf_status_kind(0);
                 app.set_worker_status_text(SharedString::new());
@@ -227,9 +286,64 @@ pub(super) fn wire_domain_callbacks(
     }
     {
         let weak = app.as_weak();
-        let state = state.clone();
         let rt = rt.clone();
         app.on_domain_connect(move |dom| {
+            let d = dom.trim().to_string();
+            if d.is_empty() {
+                return;
+            }
+            open_domain_detail_and_inspect(&weak, &rt, d);
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_detail_recheck(move |dom| {
+            let d = dom.trim().to_string();
+            if d.is_empty() {
+                return;
+            }
+            if let Some(app) = weak.upgrade() {
+                app.set_domain_detail_loading(true);
+            }
+            let w = weak.clone();
+            let st = state.clone();
+            let rt2 = rt.clone();
+            rt.spawn(async move {
+                let mut info = custom_mail::dns::inspect_domain_connection(&d).await;
+                if !info.ready && custom_mail::load_config().cf_ready() {
+                    let _ = custom_mail::cf_api::provision_single_domain_auto(&d).await;
+                    info = custom_mail::dns::inspect_domain_connection(&d).await;
+                }
+                let ready = info.ready;
+                let dom_lbl = info.domain.clone();
+                let w_ui = w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_ui.upgrade() {
+                        apply_domain_detail_to_ui(&app, &info);
+                    }
+                });
+                let (msg, kind) = if ready {
+                    (format!("{} sudah terhubung & siap dipakai!", dom_lbl), 1)
+                } else {
+                    (
+                        format!(
+                            "{} belum terhubung. Pastikan 2 Nameserver Cloudflare sudah dipasang di penyedia domain.",
+                            dom_lbl
+                        ),
+                        2,
+                    )
+                };
+                show_toast(w, st, rt2, msg, kind);
+            });
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = state.clone();
+        let rt = rt.clone();
+        app.on_domain_detail_auto_connect(move |dom| {
             let d = dom.trim().to_string();
             if d.is_empty() {
                 return;
@@ -237,6 +351,7 @@ pub(super) fn wire_domain_callbacks(
             let cfg = custom_mail::load_config();
             if !cfg.cf_ready() {
                 if let Some(app) = weak.upgrade() {
+                    app.set_domain_detail_open(false);
                     app.set_domain_modal_tab(1);
                     app.set_cf_status_text(SharedString::from(format!(
                         "Tempel kunci Cloudflare di atas lalu klik Aktifkan agar {} otomatis terhubung.",
@@ -261,22 +376,23 @@ pub(super) fn wire_domain_callbacks(
             let rt2 = rt.clone();
             rt.spawn(async move {
                 let prov = custom_mail::cf_api::provision_single_domain_auto(&d).await;
-                let mx = custom_mail::check_domain_mx(&d).await;
+                let info = custom_mail::dns::inspect_domain_connection(&d).await;
+                let ready = info.ready;
                 let w_ui = w.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = w_ui.upgrade() {
                         app.set_domain_connecting(SharedString::new());
-                        apply_domains_to_ui(&app);
+                        apply_domain_detail_to_ui(&app, &info);
                     }
                 });
                 match prov {
                     Ok(res) => {
-                        let (msg, kind) = if mx.ok && res.catch_all_ready {
+                        let (msg, kind) = if ready && res.catch_all_ready {
                             (format!("{} sudah terhubung & siap dipakai!", d), 1)
                         } else if !res.name_servers.is_empty() {
                             (
                                 format!(
-                                    "{} sudah terdaftar di Cloudflare! Salin 2 alamat di atas ke Rumahweb lalu klik Cek Status.",
+                                    "{} terdaftar di Cloudflare! Salin 2 Nameserver di bawah ke Rumahweb lalu klik Cek Status.",
                                     d
                                 ),
                                 2,
