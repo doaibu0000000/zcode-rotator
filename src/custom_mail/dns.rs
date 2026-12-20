@@ -29,8 +29,36 @@ pub(super) fn remove_cached_mx(domain_lower: &str) {
     mx_cache().lock().unwrap().remove(domain_lower);
 }
 
-/// Cek MX record domain lewat DNS-over-HTTPS (Cloudflare -> fallback Google) agar tidak
-/// terpengaruh DNS ISP. Hasil juga disimpan di cache RAM sesi ini.
+pub(crate) fn parse_mx_answer_json(j: &Value) -> Vec<(u32, String)> {
+    let mut hosts = Vec::new();
+    if let Some(arr) = j.get("Answer").and_then(|v| v.as_array()) {
+        for ans in arr {
+            let rtype = ans.get("type").and_then(|v| v.as_u64()).unwrap_or(0);
+            if rtype != 15 {
+                continue;
+            }
+            if let Some(data) = ans.get("data").and_then(|v| v.as_str()) {
+                let mut parts = data.split_whitespace();
+                let prio = parts
+                    .next()
+                    .and_then(|p| p.parse::<u32>().ok())
+                    .unwrap_or(10);
+                let exchange = parts
+                    .next()
+                    .unwrap_or(data)
+                    .trim_end_matches('.')
+                    .to_lowercase();
+                if !exchange.is_empty() && exchange != "." {
+                    hosts.push((prio, exchange));
+                }
+            }
+        }
+    }
+    hosts
+}
+
+/// Cek MX record domain lewat DNS-over-HTTPS (Cloudflare -> fallback Google bila negatif/kosong)
+/// agar tidak terjebak negative DNS cache 24 jam saat domain baru pindah Nameserver.
 pub async fn check_domain_mx(domain: &str) -> MxCheckResult {
     let Some(dom) = normalize_domain(domain) else {
         return MxCheckResult {
@@ -53,30 +81,11 @@ pub async fn check_domain_mx(domain: &str) -> MxCheckResult {
             if r.status == 200 {
                 if let Ok(j) = serde_json::from_str::<Value>(&r.text) {
                     queried = true;
-                    if let Some(arr) = j.get("Answer").and_then(|v| v.as_array()) {
-                        for ans in arr {
-                            let rtype = ans.get("type").and_then(|v| v.as_u64()).unwrap_or(0);
-                            if rtype != 15 {
-                                continue;
-                            }
-                            if let Some(data) = ans.get("data").and_then(|v| v.as_str()) {
-                                let mut parts = data.split_whitespace();
-                                let prio = parts
-                                    .next()
-                                    .and_then(|p| p.parse::<u32>().ok())
-                                    .unwrap_or(10);
-                                let exchange = parts
-                                    .next()
-                                    .unwrap_or(data)
-                                    .trim_end_matches('.')
-                                    .to_lowercase();
-                                if !exchange.is_empty() && exchange != "." {
-                                    hosts.push((prio, exchange));
-                                }
-                            }
-                        }
+                    let found = parse_mx_answer_json(&j);
+                    if !found.is_empty() {
+                        hosts = found;
+                        break;
                     }
-                    break;
                 }
             }
         }
@@ -131,6 +140,7 @@ pub(crate) fn is_cloudflare_ns(hosts: &[String]) -> bool {
 }
 
 /// Ambil daftar Nameserver (NS record) aktif domain lewat DNS-over-HTTPS.
+/// Bila resolver pertama masih menyimpan cache NS lama non-Cloudflare, cek juga resolver kedua.
 pub async fn check_domain_ns(domain: &str) -> Vec<String> {
     let Some(dom) = normalize_domain(domain) else {
         return Vec::new();
@@ -139,6 +149,7 @@ pub async fn check_domain_ns(domain: &str) -> Vec<String> {
         format!("https://cloudflare-dns.com/dns-query?name={}&type=NS", dom),
         format!("https://dns.google/resolve?name={}&type=NS", dom),
     ];
+    let mut fallback: Vec<String> = Vec::new();
     for url in &urls {
         let spec = ReqSpec::get(url.clone())
             .header("Accept", "application/dns-json")
@@ -148,13 +159,18 @@ pub async fn check_domain_ns(domain: &str) -> Vec<String> {
                 if let Ok(j) = serde_json::from_str::<Value>(&r.text) {
                     let ns = parse_ns_answer_json(&j);
                     if !ns.is_empty() {
-                        return ns;
+                        if is_cloudflare_ns(&ns) {
+                            return ns;
+                        }
+                        if fallback.is_empty() {
+                            fallback = ns;
+                        }
                     }
                 }
             }
         }
     }
-    Vec::new()
+    fallback
 }
 
 #[derive(Clone, Debug)]
@@ -236,5 +252,31 @@ mod tests {
         assert_eq!(ns, vec!["carla.ns.cloudflare.com", "neil.ns.cloudflare.com"]);
         assert!(is_cloudflare_ns(&ns));
         assert!(!is_cloudflare_ns(&[String::from("nsid1.rumahweb.com")]));
+    }
+
+    #[test]
+    fn parses_mx_and_returns_empty_for_negative_soa_cache() {
+        let neg = json!({
+            "Status": 0,
+            "Authority": [{ "name": "alamsari.my.id", "type": 6, "TTL": 85707, "data": "nsid1.rumahweb.com." }]
+        });
+        assert!(parse_mx_answer_json(&neg).is_empty());
+
+        let pos = json!({
+            "Status": 0,
+            "Answer": [
+                { "type": 15, "data": "63 route2.mx.cloudflare.net." },
+                { "type": 15, "data": "27 route1.mx.cloudflare.net." }
+            ]
+        });
+        let mut mx = parse_mx_answer_json(&pos);
+        mx.sort_by_key(|(p, _)| *p);
+        assert_eq!(
+            mx,
+            vec![
+                (27, String::from("route1.mx.cloudflare.net")),
+                (63, String::from("route2.mx.cloudflare.net"))
+            ]
+        );
     }
 }
