@@ -9,7 +9,6 @@ use std::sync::{Mutex, OnceLock};
 pub struct MxCheckResult {
     pub ok: bool,
     pub summary: String,
-    #[allow(dead_code)]
     pub hosts: Vec<String>,
 }
 
@@ -132,7 +131,6 @@ pub(crate) fn is_cloudflare_ns(hosts: &[String]) -> bool {
 }
 
 /// Ambil daftar Nameserver (NS record) aktif domain lewat DNS-over-HTTPS.
-#[allow(dead_code)]
 pub async fn check_domain_ns(domain: &str) -> Vec<String> {
     let Some(dom) = normalize_domain(domain) else {
         return Vec::new();
@@ -159,7 +157,6 @@ pub async fn check_domain_ns(domain: &str) -> Vec<String> {
     Vec::new()
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct DomainConnectionInfo {
     pub domain: String,
@@ -173,7 +170,6 @@ pub struct DomainConnectionInfo {
 
 /// Inspeksi lengkap koneksi satu domain (MX, NS aktif, URL Worker, serta contoh NS Cloudflare
 /// dari cache atau domain lain yang sudah terhubung agar mudah ditiru untuk domain baru).
-#[allow(dead_code)]
 pub async fn inspect_domain_connection(domain: &str) -> DomainConnectionInfo {
     let dom = normalize_domain(domain).unwrap_or_else(|| domain.trim().to_lowercase());
     let (mx, ns_hosts) = tokio::join!(check_domain_mx(&dom), check_domain_ns(&dom));

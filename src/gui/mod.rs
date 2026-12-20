@@ -240,7 +240,11 @@ pub fn run_desktop(rt: tokio::runtime::Handle) {
                             return EventResult::PreventDefault;
                         }
                         if a.get_domain_modal_open() {
-                            a.set_domain_modal_open(false);
+                            if a.get_domain_detail_open() {
+                                a.set_domain_detail_open(false);
+                            } else {
+                                a.set_domain_modal_open(false);
+                            }
                             return EventResult::PreventDefault;
                         }
                     }
