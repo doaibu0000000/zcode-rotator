@@ -1,0 +1,304 @@
+// ui/dialogs/domain_worker_tab.slint — Tab Server Tmail (Cloudflare Email Worker — identik tmailgo.com)
+
+import { Theme, FocusBridge } from "../theme.slint";
+import { Icon, ActionButton, TextField } from "../components.slint";
+
+export component DomainWorkerTab inherits Flickable {
+    in-out property <string> worker-url: "";
+    in-out property <string> worker-api-key: "";
+    in property <bool> worker-configured: false;
+    in property <bool> worker-testing: false;
+    in property <string> worker-status-text: "";
+    in property <int> worker-status-kind: 0;
+    in-out property <bool> worker-guide-open: false;
+
+    callback save-worker(string, string);
+    callback test-worker(string, string);
+    callback export-worker();
+    callback copy-worker-code();
+
+    content-width: self.width;
+    content-height: Math.max(self.height, worker-form-body.height);
+
+    worker-form-body := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: self.preferred-height;
+        padding-top: 16px;
+        padding-bottom: 18px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 14px;
+
+        // Penjelasan ringkas arsitektur identik tmailgo.com
+        Rectangle {
+            border-radius: Theme.radius-sm;
+            background: #1B3538;
+            border-width: 1px;
+            border-color: Theme.accent-border;
+
+            HorizontalLayout {
+                padding-top: 9px;
+                padding-bottom: 9px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        name: "zap";
+                        size: 15px;
+                        color: #5EEBF4;
+                    }
+                }
+
+                Text {
+                    text: "Cara kerja 100% sama dengan tmailgo.com (Cloudflare Email Routing Catch-All → Worker KV → API). Tanpa Gmail & tanpa App Password IMAP.";
+                    color: #C9F6FA;
+                    font-size: 12px;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Input URL Worker + API Key Opsional
+        VerticalLayout {
+            spacing: 12px;
+
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "URL Server Tmail Worker (Cloudflare)";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+                TextField {
+                    placeholder: "https://zcode-tmail-worker.akunanda.workers.dev";
+                    text <=> root.worker-url;
+                    clearable: true;
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "API Key / Secret Worker";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Opsional (kosongkan bila tidak diset di Worker)";
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                    }
+                }
+                TextField {
+                    placeholder: "Kosongkan atau isi API_KEY secret Worker";
+                    secret: true;
+                    text <=> root.worker-api-key;
+                }
+            }
+        }
+
+        // Baris Tombol Aksi Utama + Export/Salin Script Worker
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                ActionButton {
+                    min-width: 132px;
+                    text: root.worker-testing ? "Menguji..." : "Tes & Sinkron";
+                    icon: "refresh";
+                    variant: "primary";
+                    enabled: !root.worker-testing;
+                    clicked => {
+                        root.test-worker(root.worker-url, root.worker-api-key);
+                    }
+                }
+
+                ActionButton {
+                    text: "Simpan";
+                    icon: "check";
+                    variant: "secondary";
+                    enabled: !root.worker-testing;
+                    clicked => {
+                        root.save-worker(root.worker-url, root.worker-api-key);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                ActionButton {
+                    text: "Salin worker.js";
+                    icon: "copy";
+                    compact: true;
+                    variant: "accent-soft";
+                    clicked => { root.copy-worker-code(); }
+                }
+
+                ActionButton {
+                    text: "Export Folder";
+                    icon: "download";
+                    compact: true;
+                    variant: "secondary";
+                    clicked => { root.export-worker(); }
+                }
+            }
+        }
+
+        // Status Uji / Simpan Worker
+        if root.worker-status-text != "": Rectangle {
+            border-radius: Theme.radius-sm;
+            background: root.worker-status-kind == 1 ? #1A2E26 :
+                root.worker-status-kind == 2 ? #2E251A :
+                root.worker-status-kind == 3 ? #2E1D1E : #262629;
+            border-width: 1px;
+            border-color: root.worker-status-kind == 1 ? Theme.emerald-border :
+                root.worker-status-kind == 2 ? Theme.amber-border :
+                root.worker-status-kind == 3 ? Theme.rose-border : Theme.border-default;
+
+            HorizontalLayout {
+                padding-top: 9px;
+                padding-bottom: 9px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: root.worker-status-kind == 1 ? Theme.emerald :
+                            root.worker-status-kind == 2 ? Theme.amber :
+                            root.worker-status-kind == 3 ? Theme.rose : Theme.text-secondary;
+                    }
+                }
+
+                Text {
+                    text: root.worker-status-text;
+                    color: root.worker-status-kind == 1 ? Theme.emerald :
+                        root.worker-status-kind == 2 ? Theme.amber :
+                        root.worker-status-kind == 3 ? #F07875 : Theme.text-secondary;
+                    font-size: 12px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Panduan Lipat Setup Cloudflare Email Routing (Sama Persis tmailgo.com)
+        Rectangle {
+            border-radius: Theme.radius-md;
+            background: #232326;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                spacing: 0px;
+
+                Rectangle {
+                    height: 42px;
+                    background: wg-ta.has-hover ? #2C2C30 : transparent;
+                    animate background { duration: 90ms; }
+
+                    wg-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            FocusBridge.clear-seq += 1;
+                            root.worker-guide-open = !root.worker-guide-open;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        Text {
+                            text: "Panduan 3 Menit: Domain Sendiri → Cloudflare Worker (Gratis)";
+                            color: Theme.text-primary;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: 6px;
+                            Text {
+                                text: root.worker-guide-open ? "Sembunyikan" : "Lihat panduan";
+                                color: Theme.text-muted;
+                                font-size: 11.5px;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Icon {
+                                    name: root.worker-guide-open ? "chevron-down" : "chevron-right";
+                                    size: 13px;
+                                    color: Theme.text-muted;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.worker-guide-open: Rectangle {
+                    height: 1px;
+                    background: Theme.border-subtle;
+                }
+
+                if root.worker-guide-open: VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "1. Pindahkan Nameserver domain Rumahweb ke Cloudflare (paket Free).";
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "2. Di Cloudflare Dashboard → Workers & Pages → Create Worker → klik Salin worker.js di atas lalu tempel & Deploy. Tambahkan KV Binding bernama TMAIL_KV.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "3. Di tiap domain → Email → Email Routing → aktifkan (MX otomatis route1/2/3.mx.cloudflare.net seperti tmailgo.com) → Catch-all address → Send to a Worker → pilih Worker Anda.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "4. Tempel URL *.workers.dev di kolom atas lalu klik Tes & Sinkron. Semua domain otomatis bisa membuat akun & menerima OTP tanpa IMAP/Gmail.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -80,36 +80,49 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
     let active_custom = custom_items.iter().filter(|c| !c.blocked).count();
     let total_custom = custom_items.len();
     let imap_ok = cfg.imap_ready();
+    let worker_ok = cfg.worker_ready();
+    let receiver_ok = cfg.custom_ready();
+    let backend_tag = match cfg.active_backend() {
+        Some(custom_mail::ReceiverBackend::WorkerApi) => "Worker",
+        Some(custom_mail::ReceiverBackend::Imap) => "IMAP",
+        _ => "",
+    };
 
     let (summary, summary_kind) = match cfg.mode {
         custom_mail::DomainMode::TmailOnly => (String::from("tmailgo.com"), 0),
         custom_mail::DomainMode::CustomOnly => {
             if total_custom == 0 {
                 (String::from("Belum ada domain sendiri"), 2)
-            } else if !imap_ok {
-                (format!("{} domain (atur IMAP)", total_custom), 2)
+            } else if !receiver_ok {
+                (format!("{} domain (atur Server Tmail / IMAP)", total_custom), 2)
             } else if active_custom == 0 {
                 (String::from("Semua domain sendiri jeda 1 mgg"), 2)
             } else {
-                (format!("{}/{} domain sendiri aktif", active_custom, total_custom), 1)
+                (
+                    format!("{}/{} domain sendiri ({})", active_custom, total_custom, backend_tag),
+                    1,
+                )
             }
         }
         custom_mail::DomainMode::CustomFirst => {
             if total_custom == 0 {
                 (String::from("tmailgo.com"), 0)
-            } else if !imap_ok {
-                (format!("{} domain (atur IMAP)", total_custom), 2)
+            } else if !receiver_ok {
+                (format!("{} domain (atur Server Tmail / IMAP)", total_custom), 2)
             } else if active_custom == 0 {
                 (String::from("Domain sendiri jeda · fallback tmailgo"), 2)
             } else {
-                (format!("{}/{} domain sendiri aktif", active_custom, total_custom), 1)
+                (
+                    format!("{}/{} domain sendiri ({})", active_custom, total_custom, backend_tag),
+                    1,
+                )
             }
         }
         custom_mail::DomainMode::Combined => {
-            if total_custom > 0 && imap_ok {
-                (format!("Gabung ({} sendiri + tmailgo)", active_custom), 1)
+            if total_custom > 0 && receiver_ok {
+                (format!("Gabung ({} {} + tmailgo)", active_custom, backend_tag), 1)
             } else if total_custom > 0 {
-                (format!("{} domain (atur IMAP)", total_custom), 2)
+                (format!("{} domain (atur Server Tmail / IMAP)", total_custom), 2)
             } else {
                 (String::from("tmailgo.com"), 0)
             }
@@ -120,6 +133,7 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
     app.set_domain_summary_kind(summary_kind);
     app.set_blocked_domain_count(blocked_items.len() as i32);
     app.set_domain_mode(cfg.mode.to_ui_index());
+    app.set_worker_configured(worker_ok);
     app.set_imap_configured(imap_ok);
     app.set_custom_domains(ModelRc::new(VecModel::from(custom_items)));
     app.set_blocked_domains(ModelRc::new(VecModel::from(blocked_items)));
@@ -127,12 +141,14 @@ pub(super) fn apply_domains_to_ui(app: &AppWindow) {
 
 pub(super) fn load_imap_fields_to_ui(app: &AppWindow) {
     let cfg = custom_mail::load_config();
-    let ready = cfg.imap_ready();
-    app.set_imap_host(SharedString::from(cfg.imap_host));
+    app.set_worker_url(SharedString::from(cfg.worker_url.clone()));
+    app.set_worker_api_key(SharedString::from(cfg.worker_api_key.clone()));
+    app.set_worker_configured(cfg.worker_ready());
+    app.set_imap_host(SharedString::from(cfg.imap_host.clone()));
     app.set_imap_port(SharedString::from(cfg.imap_port.to_string()));
-    app.set_imap_user(SharedString::from(cfg.imap_user));
-    app.set_imap_password(SharedString::from(cfg.imap_password));
-    app.set_imap_configured(ready);
+    app.set_imap_user(SharedString::from(cfg.imap_user.clone()));
+    app.set_imap_password(SharedString::from(cfg.imap_password.clone()));
+    app.set_imap_configured(cfg.imap_ready());
 }
 
 pub(super) fn fmt_iso_hhmm(iso: &str) -> String {
