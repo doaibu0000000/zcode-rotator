@@ -1,5 +1,6 @@
 // custom_mail/mod.rs — Manajemen domain sendiri (multi-domain), konfigurasi penerima email
 // (Cloudflare Tmail Worker / IMAP catch-all), pemilihan domain, & generator alamat email.
+pub mod cf_worker_template;
 pub mod cli;
 pub mod dns;
 pub mod imap;
