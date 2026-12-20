@@ -50,6 +50,19 @@ pub fn prasyarat_ringkas(e: &Entri) -> String {
             };
             format!("{rust_s} · {ra_s}")
         }
+        Resep::McpRustAnything => {
+            let rust_s = if cargo_exe().is_some() {
+                "Rust & Cargo (✓)"
+            } else {
+                "Rust & Cargo (belum ada — dipasang otomatis)"
+            };
+            let comp_s = if rustfmt_clippy_tersedia() {
+                "rustfmt & clippy (✓)"
+            } else {
+                "rustfmt & clippy (belum ada — dipasang otomatis)"
+            };
+            format!("{rust_s} · {comp_s}")
+        }
         Resep::McpDart => match dart_exe().and_then(|d| versi_dart(&d)) {
             Some((maj, min)) if (maj, min) >= (3, 9) => format!("Dart SDK ≥ 3.9 (✓ {maj}.{min})"),
             Some((maj, min)) => format!("Dart SDK ≥ 3.9 (terpasang {maj}.{min} — diperbarui otomatis)"),
@@ -394,6 +407,28 @@ pub fn status(e: &Entri) -> Status {
                 s
             }
         }
+        Resep::McpRustAnything => {
+            let mcp = status_mcp("rust-anything");
+            let cli_ok = tools_bin().join("rust-anything.exe").is_file() || which("rust-anything").is_some();
+            let base = match (mcp.state, cli_ok) {
+                (1, true) => st(1, "Terpasang", format!("{} · CLI rust-anything", mcp.detail)),
+                (0, false) => st(0, "Belum terpasang", String::from("MCP \"rust-anything\" · CLI rust-anything")),
+                (1, false) => st(2, "Perlu lengkapi", format!("{} · CLI rust-anything belum di PATH", mcp.detail)),
+                (0, true) => st(2, "Sebagian", String::from("CLI rust-anything terpasang · MCP \"rust-anything\" belum terdaftar")),
+                _ => st(2, "Perlu perbaikan", format!("{} · CLI rust-anything", mcp.detail)),
+            };
+            if base.state == 1 {
+                if cargo_exe().is_none() {
+                    st(2, "Perlu lengkapi", format!("Rust & Cargo belum terpasang · {}", base.detail))
+                } else if !rustfmt_clippy_tersedia() {
+                    st(2, "Perlu lengkapi", format!("komponen rustfmt/clippy belum terpasang · {}", base.detail))
+                } else {
+                    base
+                }
+            } else {
+                base
+            }
+        }
         Resep::McpDart => {
             let s = status_mcp("dart");
             if s.state == 1 {
@@ -548,6 +583,40 @@ pub fn pasang(id: &str, cx: &Ctx) -> Hasil {
             mcp_set(server, &exe_p, &[], cx)?;
             let tools_n = verifikasi_mcp_hidup(server, &exe_p, &[], cx)?;
             ringkas.push(format!("MCP ({tools_n} tool) + rust-analyzer"));
+        }
+        Resep::McpRustAnything => {
+            hentikan_proses_cocok(&["rust-anything.exe"], &["rust-anything.exe"], cx);
+            let (cargo, rustup) = pastikan_rust(cx)?;
+            pastikan_rustfmt_clippy(rustup.as_deref(), cx);
+
+            let (exe_p, ver_label) = match pasang_rust_anything_github(cx) {
+                Ok(ok) => ok,
+                Err(err) => {
+                    (cx.log)(&format!("Unduh rilis GitHub gagal ({err}) — beralih ke cargo install rust-anything…"));
+                    (cx.progress)("cargo install rust-anything (bisa beberapa menit)…");
+                    if jalankan(&cargo, &["install", "--locked", "rust-anything"], None, cx).is_err() {
+                        jalankan(&cargo, &["install", "rust-anything"], None, cx)?;
+                    }
+                    let c_exe = cargo_home().join("bin").join("rust-anything.exe");
+                    if !c_exe.is_file() {
+                        return Err(format!("{} tidak ditemukan setelah cargo install.", c_exe.display()));
+                    }
+                    tambah_path_user(&cargo_home().join("bin"), cx);
+                    let ver = keluaran(&c_exe, &["--version"])
+                        .map(|s| versi_pendek(&s))
+                        .unwrap_or_default();
+                    (c_exe, ver)
+                }
+            };
+
+            if !ver_label.is_empty() {
+                simpan_rev("mcp-rust-anything", ver_label.trim_start_matches(['v', 'V']));
+            }
+            let mcp_args = vec![String::from("mcp")];
+            mcp_set("rust-anything", &exe_p, &mcp_args, cx)?;
+            let tools_n = verifikasi_mcp_hidup("rust-anything", &exe_p, &mcp_args, cx)?;
+            verifikasi_cli_hidup("rust-anything", cx);
+            ringkas.push(format!("MCP ({tools_n} tool) + CLI (rust-anything)"));
         }
         Resep::McpDart => {
             let mut dart = match dart_exe() {
@@ -1217,6 +1286,34 @@ pub fn hapus(id: &str, cx: &Ctx) -> Hasil {
                     bagian.push(String::from("biner Cargo"));
                 }
             }
+        }
+        Resep::McpRustAnything => {
+            hentikan_proses_cocok(&["rust-anything.exe"], &["rust-anything.exe"], cx);
+            if mcp_hapus("rust-anything", cx)? {
+                bagian.push(String::from("MCP"));
+            }
+            let mut removed_bin = false;
+            let managed = tools_bin().join("rust-anything.exe");
+            if managed.is_file() {
+                std::fs::remove_file(&managed)
+                    .map_err(|err| format!("Gagal menghapus {}: {err}", managed.display()))?;
+                (cx.log)(&format!("Biner dihapus: {}", managed.display()));
+                removed_bin = true;
+            }
+            let cargo_exe_p = cargo_home().join("bin").join("rust-anything.exe");
+            if cargo_exe_p.is_file() {
+                if let Some(cargo) = cargo_exe() {
+                    let _ = jalankan(&cargo, &["uninstall", "rust-anything"], None, cx);
+                }
+                if cargo_exe_p.is_file() {
+                    let _ = std::fs::remove_file(&cargo_exe_p);
+                }
+                removed_bin = true;
+            }
+            if removed_bin {
+                bagian.push(String::from("CLI rust-anything"));
+            }
+            hapus_rev("mcp-rust-anything");
         }
         Resep::McpDart => {
             hentikan_proses_cocok(&["dart.exe"], &["mcp-server", "dart-sdk\\bin\\dart.exe"], cx);

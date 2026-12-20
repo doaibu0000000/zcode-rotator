@@ -27,6 +27,13 @@ static PACK_REA: SkillPack = SkillPack {
     extra: &[],
 };
 
+static PACK_RUST_ANYTHING: SkillPack = SkillPack {
+    repo: "erkamyaman/rust-anything",
+    branch: "main",
+    skills: &[("skills/rust-anything", "rust-anything")],
+    extra: &[],
+};
+
 static PACK_REVERSE_API: SkillPack = SkillPack {
     repo: "kalil0321/reverse-api-engineer",
     branch: "main",
@@ -114,6 +121,16 @@ pub(super) static KATALOG: &[Entri] = &[
             post: PostNpm::None,
         },
         extra_skills: Some(&PACK_REA),
+    },
+    Entri {
+        id: "mcp-rust-anything",
+        tab: Tab::Mcp,
+        nama: "Rust Anything",
+        repo: "erkamyaman/rust-anything",
+        desc: "Port & migrasi TS/JS, Python, Go, C, Java ke Rust terverifikasi — sepaket CLI & skill.",
+        tag: "MCP · CLI · 1 skill",
+        resep: Resep::McpRustAnything,
+        extra_skills: Some(&PACK_RUST_ANYTHING),
     },
     Entri {
         id: "mcp-chrome-devtools",

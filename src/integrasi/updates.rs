@@ -300,6 +300,24 @@ pub fn cek_update(e: &Entri) -> InfoUpdate {
                 return buat_info_update(&l, &t);
             }
         }
+        Resep::McpRustAnything => {
+            let exe = mcp_server("rust-anything")
+                .and_then(|v| v["command"].as_str().map(PathBuf::from))
+                .filter(|p| p.is_file())
+                .or_else(|| {
+                    let p = tools_bin().join("rust-anything.exe");
+                    p.is_file().then_some(p)
+                })
+                .or_else(|| which("rust-anything"));
+            let lokal = exe
+                .and_then(|p| keluaran(&p, &["--version"]))
+                .map(|s| versi_pendek(&s))
+                .filter(|s| !s.is_empty())
+                .or_else(|| baca_rev("mcp-rust-anything"));
+            if let (Some(l), Some(t)) = (lokal, github_release_terbaru("erkamyaman/rust-anything")) {
+                return buat_info_update(&l, &t);
+            }
+        }
         Resep::McpDart => {
             let dart = mcp_server("dart")
                 .and_then(|v| v["command"].as_str().map(PathBuf::from))
